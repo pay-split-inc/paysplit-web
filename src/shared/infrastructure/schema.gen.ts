@@ -38,7 +38,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "db_unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out";
                 /** @description For people. The wording may change. */
                 message: string;
             };
@@ -70,7 +70,25 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
-            /** @description The database can't be reached. Code: `db_unavailable`. */
+            /** @description The request body is too large. Code: `payload_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something unexpected went wrong. Code: `internal`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The database can't be reached, or it took too long. Codes: `db_unavailable`, `timed_out`. */
             503: {
                 headers: {
                     [name: string]: unknown;
