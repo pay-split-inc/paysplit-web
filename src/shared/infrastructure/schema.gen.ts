@@ -189,6 +189,271 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your wallets
+         * @description All of them, oldest first. Removed ones aren't included.
+         */
+        get: operations["listWallets"];
+        put?: never;
+        /**
+         * Create a wallet
+         * @description The new wallet is empty. Two of your wallets can't have the same name, whatever the
+         *     capitals: the second is refused with the field code `taken`. So sending this twice
+         *     makes one wallet.
+         */
+        post: operations["createWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wallets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One wallet and its history
+         * @description The wallet, what has gone in and out of it, and its 10 newest movements.
+         */
+        get: operations["getWallet"];
+        /**
+         * Change a wallet's details
+         * @description Replaces all of its details: leaving out the target or description removes it. The
+         *     money in it isn't touched.
+         */
+        put: operations["updateWallet"];
+        post?: never;
+        /**
+         * Remove a wallet
+         * @description Refused while there's money in it, or a split rule sends money to it. Its history is kept, and its name can be used
+         *     again.
+         */
+        delete: operations["removeWallet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Banks money can be sent to
+         * @description Nigerian banks, by name. The list is remembered, so it can be a day old.
+         */
+        get: operations["listBanks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/banks/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whose account is this?
+         * @description Asks the bank, so the user can check the name before saving the account.
+         *     Limited per person, together with other requests that look up an account.
+         */
+        post: operations["lookUpAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/beneficiaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your beneficiaries
+         * @description All of them, oldest first. Removed ones aren't included.
+         */
+        get: operations["listBeneficiaries"];
+        put?: never;
+        /**
+         * Add a beneficiary
+         * @description Asks the bank who owns the account, and saves that name too. Sends no money.
+         *     Two of your beneficiaries can't have the same account: the second is refused with the
+         *     field code `taken`. So sending this twice adds one.
+         *
+         *     Limited per person, together with other requests that look up an account.
+         */
+        post: operations["createBeneficiary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/beneficiaries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The beneficiary's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One beneficiary
+         * @description Their details, with most of the account number hidden.
+         */
+        get: operations["getBeneficiary"];
+        /**
+         * Change a beneficiary
+         * @description Replaces their details: leaving out the narration removes it. Leaving out the account
+         *     keeps the one they have; sending one checks it with the bank, as when adding them.
+         *
+         *     Limited per person, together with other requests that look up an account.
+         */
+        put: operations["updateBeneficiary"];
+        post?: never;
+        /**
+         * Remove a beneficiary
+         * @description Refused while a split rule sends money to them. Their history is kept, and their account can be added again.
+         */
+        delete: operations["removeBeneficiary"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your split rules
+         * @description All of them, in the order they run. Removed ones aren't included.
+         */
+        get: operations["listSplitRules"];
+        put?: never;
+        /**
+         * Create a split rule
+         * @description It starts as a draft, which moves no money until it's activated. A wallet or beneficiary
+         *     has one rule at most: a second is refused with the field code `taken`.
+         */
+        post: operations["createSplitRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One split rule
+         * @description One of your rules.
+         */
+        get: operations["getSplitRule"];
+        /**
+         * Change a split rule
+         * @description Replaces its name, allocation and priority. An active rule stays active. The destination
+         *     can't change: make another rule instead.
+         */
+        put: operations["updateSplitRule"];
+        post?: never;
+        /**
+         * Remove a split rule
+         * @description Its history is kept.
+         */
+        delete: operations["removeSplitRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-rules/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a split rule on
+         * @description For the first time, or after pausing it. Doing it again changes nothing.
+         */
+        post: operations["activateSplitRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-rules/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a split rule off
+         * @description Doing it again changes nothing.
+         */
+        post: operations["pauseSplitRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -244,6 +509,157 @@ export interface components {
             /** Format: email */
             email: string;
         };
+        /** @enum {string} */
+        WalletCategory: "savings" | "emergency" | "rent" | "bills" | "education" | "travel" | "investment" | "other";
+        WalletDetails: {
+            name: string;
+            category: components["schemas"]["WalletCategory"];
+            /** @description A goal. It limits nothing. */
+            target_kobo?: number | null;
+            /** @description One line. Blank counts as none. */
+            description?: string | null;
+        };
+        Wallet: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            category: components["schemas"]["WalletCategory"];
+            /** @description A goal. It limits nothing. */
+            target_kobo: number | null;
+            description: string | null;
+            balance_kobo: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        WalletHistory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            category: components["schemas"]["WalletCategory"];
+            /** @description A goal. It limits nothing. */
+            target_kobo: number | null;
+            description: string | null;
+            balance_kobo: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Everything ever put in. */
+            total_in_kobo: number;
+            /** @description Everything ever moved back to the salary account. */
+            total_out_kobo: number;
+            /** @description Newest first. */
+            recent: {
+                /** Format: uuid */
+                transaction_id: string;
+                /** @enum {string} */
+                direction: "in" | "out";
+                amount_kobo: number;
+                /** Format: date-time */
+                at: string;
+            }[];
+        };
+        Banks: {
+            banks: {
+                code: string;
+                name: string;
+            }[];
+        };
+        BankAccount: {
+            /** @description A code from the list of banks. */
+            bank_code: string;
+            account_number: string;
+        };
+        AccountOwner: {
+            bank_name: string;
+            /** @description Who the bank says owns it. */
+            account_name: string;
+        };
+        /** @enum {string} */
+        BeneficiaryCategory: "family" | "personal" | "rent" | "utilities" | "education" | "bills" | "other";
+        NewBeneficiary: {
+            name: string;
+            category: components["schemas"]["BeneficiaryCategory"];
+            /** @description What they see on their bank statement. One line. Blank counts as none. */
+            narration?: string | null;
+            account: components["schemas"]["BankAccount"];
+        };
+        BeneficiaryChange: {
+            name: string;
+            category: components["schemas"]["BeneficiaryCategory"];
+            /** @description What they see on their bank statement. One line. Blank counts as none. */
+            narration?: string | null;
+            /** @description Leave it out to keep the account they have. */
+            account?: components["schemas"]["BankAccount"] | null;
+        };
+        Beneficiary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            category: components["schemas"]["BeneficiaryCategory"];
+            narration: string | null;
+            bank_code: string;
+            bank_name: string;
+            masked_account_number: string;
+            /** @description Who the bank says owns it. */
+            account_name: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Beneficiaries: {
+            beneficiaries: components["schemas"]["Beneficiary"][];
+        };
+        /** @description How much to send. */
+        Allocation: {
+            /** @constant */
+            method: "fixed";
+            amount_kobo: number;
+        } | {
+            /** @constant */
+            method: "percentage";
+            /** @description 100 is 1%. */
+            basis_points: number;
+        };
+        NewSplitRule: {
+            destination: {
+                /** @enum {string} */
+                type: "wallet" | "beneficiary";
+                /** Format: uuid */
+                id: string;
+            };
+            name: string;
+            allocation: components["schemas"]["Allocation"];
+            /** @description 1 runs first. */
+            priority: number;
+        };
+        SplitRuleDetails: {
+            name: string;
+            allocation: components["schemas"]["Allocation"];
+            /** @description 1 runs first. */
+            priority: number;
+        };
+        SplitRule: {
+            /** Format: uuid */
+            id: string;
+            destination: {
+                /** @enum {string} */
+                type: "wallet" | "beneficiary";
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description One of the wallet or beneficiary categories. */
+                category: string;
+            };
+            name: string;
+            allocation: components["schemas"]["Allocation"];
+            /** @description 1 runs first. */
+            priority: number;
+            /** @enum {string} */
+            status: "draft" | "active" | "paused";
+            /** Format: date-time */
+            created_at: string;
+        };
+        SplitRules: {
+            split_rules: components["schemas"]["SplitRule"][];
+        };
         FieldError: {
             /** @description Its name in the request. */
             field: string;
@@ -251,7 +667,7 @@ export interface components {
              * @description Stable. Clients switch on this.
              * @enum {string}
              */
-            code: "required" | "invalid" | "too_short" | "too_long" | "too_easy";
+            code: "required" | "invalid" | "too_short" | "too_long" | "too_easy" | "taken";
             /** @description For people. The wording may change. */
             message: string;
         };
@@ -261,7 +677,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -274,6 +690,24 @@ export interface components {
         Unauthenticated: {
             headers: {
                 "WWW-Authenticate"?: "Bearer";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description It doesn't exist, or isn't yours. Code: `not_found`. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description You have as many as you may. Code: `limit_reached`. */
+        LimitReached: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -666,6 +1100,646 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listWallets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your wallets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        wallets: components["schemas"]["Wallet"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "House rent",
+                 *       "category": "rent",
+                 *       "target_kobo": 120000000,
+                 *       "description": "Due every January"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WalletDetails"];
+            };
+        };
+        responses: {
+            /** @description The new wallet. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wallet"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["LimitReached"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wallet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletHistory"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "House rent",
+                 *       "category": "rent",
+                 *       "target_kobo": 120000000,
+                 *       "description": "Due every January"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WalletDetails"];
+            };
+        };
+        responses: {
+            /** @description The wallet, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wallet"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description There's money in the wallet, or a split rule sends money to it. Codes: `wallet_not_empty`, `has_rule`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listBanks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Banks"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookUpAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "bank_code": "044",
+                 *       "account_number": "0690000031"
+                 *     }
+                 */
+                "application/json": components["schemas"]["BankAccount"];
+            };
+        };
+        responses: {
+            /** @description The account exists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOwner"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listBeneficiaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your beneficiaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beneficiaries"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createBeneficiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Mum",
+                 *       "category": "family",
+                 *       "narration": "Monthly upkeep",
+                 *       "account": {
+                 *         "bank_code": "044",
+                 *         "account_number": "0690000031"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["NewBeneficiary"];
+            };
+        };
+        responses: {
+            /** @description The new beneficiary. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beneficiary"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            409: components["responses"]["LimitReached"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getBeneficiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The beneficiary's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The beneficiary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beneficiary"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateBeneficiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The beneficiary's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Mum",
+                 *       "category": "family"
+                 *     }
+                 */
+                "application/json": components["schemas"]["BeneficiaryChange"];
+            };
+        };
+        responses: {
+            /** @description The beneficiary, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Beneficiary"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeBeneficiary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The beneficiary's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description A split rule sends money to them. Code: `has_rule`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSplitRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRules"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Rent",
+                 *       "destination": {
+                 *         "type": "wallet",
+                 *         "id": "7d1f4f9e-4f7c-4c1e-9d53-0d0a4a1f3f5b"
+                 *       },
+                 *       "allocation": {
+                 *         "method": "percentage",
+                 *         "basis_points": 1250
+                 *       },
+                 *       "priority": 1
+                 *     }
+                 */
+                "application/json": components["schemas"]["NewSplitRule"];
+            };
+        };
+        responses: {
+            /** @description The new rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Rent",
+                 *       "allocation": {
+                 *         "method": "fixed",
+                 *         "amount_kobo": 5000000
+                 *       },
+                 *       "priority": 2
+                 *     }
+                 */
+                "application/json": components["schemas"]["SplitRuleDetails"];
+            };
+        };
+        responses: {
+            /** @description The rule, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    activateSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule, now active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    pauseSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule, now paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description It's a draft, so it was never on. Code: `rule_not_active`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
