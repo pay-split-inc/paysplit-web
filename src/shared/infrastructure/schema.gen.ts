@@ -51,6 +51,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm an email address
+         * @description Checks the emailed code and the account's password, and makes the account active.
+         *     It doesn't sign the user in. Safe to repeat: an active account with the right
+         *     password gets the same answer, whatever the code.
+         *
+         *     `incorrect_details` never says which part was wrong, or whether the account exists.
+         *     Several in a row lock the address out, for longer each time. A code also stops
+         *     working after a few wrong tries.
+         */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/resend-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a new code
+         * @description Sends a new code if the address has an account waiting to be confirmed. The old code
+         *     stops working. The answer is the same for every address.
+         *
+         *     One a minute per address, unless the server is set differently. Also counts towards
+         *     the limits on signing up.
+         */
+        post: operations["resendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -71,6 +121,17 @@ export interface components {
              */
             password: string;
         };
+        VerifyEmail: {
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+            code: string;
+        };
+        ResendCode: {
+            /** Format: email */
+            email: string;
+        };
         FieldError: {
             /** @description Its name in the request. */
             field: string;
@@ -88,7 +149,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "locked" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -97,6 +158,26 @@ export interface components {
         };
     };
     responses: {
+        /** @description Some fields need fixing, or the details are wrong. Codes: `invalid_fields`, `incorrect_details`. */
+        InvalidFieldsOrDetails: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many requests, or too many wrong tries. Codes: `rate_limited`, `locked`. */
+        RateLimitedOrLocked: {
+            headers: {
+                /** @description Seconds to wait before trying again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description The body isn't valid JSON, or has missing, extra or wrongly typed fields. Code: `invalid_body`. */
         InvalidBody: {
             headers: {
@@ -239,6 +320,86 @@ export interface operations {
         };
         responses: {
             /** @description Accepted. If the address can be used, a code is on its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "check_email";
+                    };
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "ada@example.com",
+                 *       "password": "plum-tiger-90",
+                 *       "code": "123456"
+                 *     }
+                 */
+                "application/json": components["schemas"]["VerifyEmail"];
+            };
+        };
+        responses: {
+            /** @description The account is active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "verified";
+                    };
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFieldsOrDetails"];
+            429: components["responses"]["RateLimitedOrLocked"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resendCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "ada@example.com"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ResendCode"];
+            };
+        };
+        responses: {
+            /** @description Accepted. If an account is waiting, a code is on its way. */
             202: {
                 headers: {
                     [name: string]: unknown;
