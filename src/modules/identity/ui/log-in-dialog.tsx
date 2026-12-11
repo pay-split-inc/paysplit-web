@@ -40,7 +40,7 @@ export function LogInDialog() {
       <form noValidate onSubmit={submit}>
         <div className="flex flex-col gap-5 px-6 pb-6">
           <Alert>{formError}</Alert>
-          <TextField autoFocus label="Email" name="email" type="email" autoComplete="email" placeholder="Enter your email" error={errors.email} />
+          <TextField label="Email" name="email" type="email" autoComplete="email" placeholder="Enter your email" error={errors.email} />
           <TextField
             label="Password"
             name="password"

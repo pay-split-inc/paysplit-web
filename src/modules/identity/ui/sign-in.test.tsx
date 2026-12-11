@@ -131,3 +131,9 @@ test('closing a step goes back to the landing page', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/'))
 })
+
+test('typing starts in the first field', async () => {
+  fakeApi({})
+  show('/register')
+  await waitFor(() => expect(screen.getByLabelText(/first name/i)).toHaveFocus())
+})

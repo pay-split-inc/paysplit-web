@@ -37,7 +37,6 @@ export function CodeInput({ value, onChange, label, error }: { value: string; on
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           className="absolute inset-0 size-full cursor-text opacity-0"
-          autoFocus
         />
       </div>
       {error && (

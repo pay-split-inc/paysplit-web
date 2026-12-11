@@ -25,6 +25,9 @@ export function Modal({
       if (typeof element.showModal === 'function') element.showModal()
       else element.setAttribute('open', '')
     }
+    // Opening moves focus to the first button, which is the close button. Typing should
+    // start in the first field instead.
+    element?.querySelector<HTMLElement>('input, select, textarea')?.focus()
     return () => before?.focus()
   }, [])
 
@@ -36,9 +39,11 @@ export function Modal({
         event.preventDefault()
         onClose?.()
       }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl bg-white p-0 text-ink shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-hidden rounded-2xl outline-none bg-white p-0 text-ink shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
       style={{ maxWidth: wide ? '50rem' : '36rem' }}
     >
+      {/* Scrolls inside, so a scrollbar can't square off the rounded corners. */}
+      <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-width:thin]">
       {onClose && (
         <button
           type="button"
@@ -52,6 +57,7 @@ export function Modal({
         </button>
       )}
       {children}
+      </div>
     </dialog>
   )
 }

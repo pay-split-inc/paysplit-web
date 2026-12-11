@@ -42,7 +42,7 @@ export function SignUpDialog() {
         <div className="flex flex-col gap-5 px-6 pb-6">
           <Alert>{formError}</Alert>
           <div className="grid gap-5 sm:grid-cols-2">
-            <TextField autoFocus label="First Name" name="first_name" autoComplete="given-name" placeholder="Enter first name" error={errors.first_name} />
+            <TextField label="First Name" name="first_name" autoComplete="given-name" placeholder="Enter first name" error={errors.first_name} />
             <TextField label="Last Name" name="last_name" autoComplete="family-name" placeholder="Enter last name" error={errors.last_name} />
           </div>
           <TextField label="Email" name="email" type="email" autoComplete="email" placeholder="Enter your email" error={errors.email} />
