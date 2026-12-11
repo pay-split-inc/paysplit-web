@@ -1,1 +1,16 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-brand-500: #36a6f5;
+  --color-brand-600: #1f8fdf;
+  --color-ink: #101828;
+  --color-muted: #667085;
+  --color-line: #e3e6eb;
+  --color-night: #060606;
+}
+
+body {
+  @apply bg-night font-sans text-ink antialiased;
+}

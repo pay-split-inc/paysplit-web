@@ -1,2 +1,2 @@
 /** Identity and liveness checks. */
-export {}
+export { verificationRoutes } from './routes'
