@@ -189,6 +189,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set your country and phone
+         * @description Both are needed before KYC. A Nigerian number may be written the local way, such as
+         *     `0803 456 7890`; it comes back in international form.
+         */
+        put: operations["setProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/wallets": {
         parameters: {
             query?: never;
@@ -422,7 +443,8 @@ export interface paths {
         put?: never;
         /**
          * Turn a split rule on
-         * @description For the first time, or after pausing it. Doing it again changes nothing.
+         * @description For the first time, or after pausing it. Doing it again changes nothing. Needs approved
+         *     KYC.
          */
         post: operations["activateSplitRule"];
         delete?: never;
@@ -448,6 +470,71 @@ export interface paths {
          * @description Doing it again changes nothing.
          */
         post: operations["pauseSplitRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your KYC
+         * @description How far you've got, and what's next.
+         */
+        get: operations["getVerification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verification/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a BVN or NIN
+         * @description Asks the provider about the number, and keeps it, encrypted, for the selfie step.
+         *     Sending another replaces it, until the check is finished; it doesn't reset the selfie tries.
+         */
+        post: operations["submitIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verification/selfie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check it's really you
+         * @description Checks the photo is of a live person, and the one on record for the number. Both must
+         *     pass to be approved. Otherwise the status is `action_required`, with the reason in
+         *     `problem`, until the tries run out and it's `rejected`. The photo isn't kept.
+         *
+         *     Bodies up to 3 MB are allowed here, unless the server is set differently.
+         */
+        post: operations["submitSelfie"];
         delete?: never;
         options?: never;
         head?: never;
@@ -660,6 +747,35 @@ export interface components {
         SplitRules: {
             split_rules: components["schemas"]["SplitRule"][];
         };
+        Contact: {
+            /** @description Two letters, such as NG. */
+            country: string;
+            phone: string;
+        };
+        IdentityNumber: {
+            /** @enum {string} */
+            id_type: "bvn" | "nin";
+            /** @description 11 digits. Spaces are ignored. */
+            number: string;
+        };
+        Selfie: {
+            /** @description A JPEG or PNG, as base64. A `data:` prefix is allowed. */
+            image: string;
+        };
+        Verification: {
+            /** @enum {string} */
+            status: "not_started" | "in_progress" | "action_required" | "approved" | "rejected";
+            /** @enum {string|null} */
+            id_type: "bvn" | "nin" | null;
+            /** @description All but the last 4 digits hidden. */
+            masked_id: string | null;
+            /**
+             * @description Why the last selfie wasn't accepted.
+             * @enum {string|null}
+             */
+            problem: "not_live" | "no_match" | null;
+            selfie_tries_left: number;
+        };
         FieldError: {
             /** @description Its name in the request. */
             field: string;
@@ -677,7 +793,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -1101,6 +1217,43 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "country": "NG",
+                 *       "phone": "0803 456 7890"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Contact"];
+            };
+        };
+        responses: {
+            /** @description Your details, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };
@@ -1702,6 +1855,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            /** @description Your identity isn't verified yet. Code: `kyc_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["Internal"];
@@ -1741,6 +1903,123 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your KYC. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verification"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id_type": "bvn",
+                 *       "number": "22222222222"
+                 *     }
+                 */
+                "application/json": components["schemas"]["IdentityNumber"];
+            };
+        };
+        responses: {
+            /** @description The number is known. A selfie is next. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verification"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Not yet, or not any more. Codes: `profile_incomplete` (set the country to NG and a phone first), `verification_finished`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitSelfie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "image": "/9j/4AAQSkZJRgABAQ..."
+                 *     }
+                 */
+                "application/json": components["schemas"]["Selfie"];
+            };
+        };
+        responses: {
+            /** @description The result: `approved`, `action_required` or `rejected`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verification"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Not yet, or not any more. Codes: `identity_first`, `verification_finished`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

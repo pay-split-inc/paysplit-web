@@ -6,7 +6,7 @@ import { Logo } from '@/shared/ui/logo'
 import { Modal, ModalHeading } from '@/shared/ui/modal'
 import { useResendCode, useVerifyEmail, waitingEmail } from '../application/session'
 import { check, codeForm } from '../domain/sign-up'
-import { fromApi } from './form-errors'
+import { fromApi } from '@/shared/errors/form-errors'
 import { CodeInput } from './code-input'
 
 export function VerifyEmailDialog() {

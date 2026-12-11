@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import type { FieldErrors } from '@/shared/errors/form-errors'
+
+export type { FieldErrors }
 
 /** The API's default. It has the final say, and its message is shown if it disagrees. */
 export const PASSWORD_MIN = 12
@@ -30,8 +33,6 @@ export const codeForm = z.object({
   code: z.string().regex(/^[0-9]{6}$/, 'Enter the 6 digits from the email.'),
 })
 
-/** Each field's first problem, by name. */
-export type FieldErrors = Partial<Record<string, string>>
 
 export function check<T>(schema: z.ZodType<T>, values: unknown): { data?: T; errors: FieldErrors } {
   const result = schema.safeParse(values)

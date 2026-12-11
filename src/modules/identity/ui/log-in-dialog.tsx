@@ -7,7 +7,7 @@ import { Modal, ModalHeading } from '@/shared/ui/modal'
 import { TextField } from '@/shared/ui/text-field'
 import { useLogIn } from '../application/session'
 import { type FieldErrors, check, logInForm } from '../domain/sign-up'
-import { fromApi } from './form-errors'
+import { fromApi } from '@/shared/errors/form-errors'
 
 export function LogInDialog() {
   const navigate = useNavigate()

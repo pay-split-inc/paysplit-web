@@ -52,3 +52,9 @@ export function getMe(): Promise<Me> {
 }
 
 onExpiredToken(() => resume().catch(() => false))
+
+export type Contact = components['schemas']['Contact']
+
+export function setContact(contact: Contact): Promise<Me> {
+  return unwrap(api.PUT('/v1/me/profile', { body: contact }))
+}

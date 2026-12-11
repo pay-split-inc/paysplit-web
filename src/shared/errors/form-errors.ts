@@ -1,5 +1,7 @@
-import { AppError } from '@/shared/errors/app-error'
-import type { FieldErrors } from '../domain/sign-up'
+import { AppError } from './app-error'
+
+/** Each field's first problem, by name. */
+export type FieldErrors = Partial<Record<string, string>>
 
 /** Splits an API error into messages beside fields, and one for the whole form. */
 export function fromApi(error: unknown): { fields: FieldErrors; form?: string } {

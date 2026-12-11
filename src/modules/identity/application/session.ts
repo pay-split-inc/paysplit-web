@@ -8,6 +8,7 @@ import {
   logOut,
   resendCode,
   resume,
+  setContact,
   signUp,
   verifyEmail,
 } from '../infrastructure/auth-api'
@@ -86,5 +87,14 @@ export function useLogOut() {
       client.clear()
       client.setQueryData(SESSION, null)
     },
+  })
+}
+
+/** Saves country and phone. The answer is the user, so it updates who's logged in. */
+export function useSetContact() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: setContact,
+    onSuccess: (me) => client.setQueryData(SESSION, me),
   })
 }
