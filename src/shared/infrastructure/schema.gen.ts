@@ -24,6 +24,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an account
+         * @description Saves the account and emails a 6-digit code to its address. The account can't be
+         *     used until the code is confirmed.
+         *
+         *     The answer is the same whether or not the address already has an account. If it
+         *     has an active one, nothing changes and its owner is told by email. Signing up again
+         *     before confirming replaces the earlier details, password included.
+         *
+         *     Limited per email address and per internet address.
+         */
+        post: operations["signUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -32,19 +59,110 @@ export interface components {
             /** @constant */
             status: "ok";
         };
+        SignUp: {
+            first_name: string;
+            last_name: string;
+            /** Format: email */
+            email: string;
+            /**
+             * Format: password
+             * @description At least 12 characters, unless the server is set differently. Must not contain
+             *     the email's name or a common password.
+             */
+            password: string;
+        };
+        FieldError: {
+            /** @description Its name in the request. */
+            field: string;
+            /**
+             * @description Stable. Clients switch on this.
+             * @enum {string}
+             */
+            code: "required" | "invalid" | "too_short" | "too_long" | "too_easy";
+            /** @description For people. The wording may change. */
+            message: string;
+        };
         Error: {
             error: {
                 /**
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
+                /** @description What's wrong with each field. Only with the code `invalid_fields`. */
+                fields?: components["schemas"]["FieldError"][];
             };
         };
     };
-    responses: never;
+    responses: {
+        /** @description The body isn't valid JSON, or has missing, extra or wrongly typed fields. Code: `invalid_body`. */
+        InvalidBody: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request body is too large. Code: `payload_too_large`. */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The body isn't labelled `application/json`. Code: `unsupported_media_type`. */
+        UnsupportedMediaType: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Some fields need fixing; `error.fields` lists them. The password is only checked once the email is valid. Code: `invalid_fields`. */
+        InvalidFields: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many requests. Code: `rate_limited`. */
+        RateLimited: {
+            headers: {
+                /** @description Seconds to wait before trying again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Something unexpected went wrong. Code: `internal`. */
+        Internal: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Something we depend on is down, or it took too long. Codes: `unavailable`, `timed_out`. */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -97,6 +215,48 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    signUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "first_name": "Ada",
+                 *       "last_name": "Obi",
+                 *       "email": "ada@example.com",
+                 *       "password": "plum-tiger-90"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SignUp"];
+            };
+        };
+        responses: {
+            /** @description Accepted. If the address can be used, a code is on its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "check_email";
+                    };
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
         };
     };
 }
