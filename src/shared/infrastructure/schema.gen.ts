@@ -541,6 +541,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/salary-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your salary account
+         * @description The account number to give your employer, and what's in it.
+         */
+        get: operations["getSalaryAccount"];
+        put?: never;
+        /**
+         * Open your salary account
+         * @description Opens a permanent account number at the provider, once KYC is approved. Safe to
+         *     repeat: once you have one, it's returned as it is, and the provider isn't asked again.
+         *
+         *     The provider needs a BVN. If you verified with a BVN, that one is used and `bvn` is
+         *     ignored. If you verified with a NIN, send your BVN in `bvn`; it isn't kept.
+         *     Tries are limited per person.
+         */
+        post: operations["openSalaryAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/salary-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments into your salary account
+         * @description The latest 50, newest first. `pending` ones are still waiting for the provider.
+         */
+        get: operations["listSalaryPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/salary-payments/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Have the test bank pay you a salary
+         * @description Sandbox only; elsewhere this is `404`. Asks the provider's test bank to pay the
+         *     amount into your salary account. It answers at once with a `pending` payment. The
+         *     money usually arrives within a minute, and the payment becomes `received` once the
+         *     provider confirms it. If it hasn't arrived in an hour, it becomes `failed`.
+         *
+         *     The whole amount counts as received: the provider's fee is ours to pay, not yours.
+         *     Limited per person.
+         */
+        post: operations["startTestSalaryPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -776,6 +851,35 @@ export interface components {
             problem: "not_live" | "no_match" | null;
             selfie_tries_left: number;
         };
+        SalaryAccount: {
+            account_number: string;
+            bank_name: string;
+            /** @description Received, and not yet split. */
+            balance_kobo: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        OpenSalaryAccount: {
+            /** @description 11 digits. Only needed if you verified with a NIN. */
+            bvn?: string;
+        };
+        TestSalaryPayment: {
+            amount_kobo: number;
+        };
+        SalaryPayment: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "received" | "failed";
+            requested_kobo: number;
+            /** @description What arrived, once it's received. It's what counts. */
+            amount_kobo: number | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SalaryPayments: {
+            payments: components["schemas"]["SalaryPayment"][];
+        };
         FieldError: {
             /** @description Its name in the request. */
             field: string;
@@ -793,7 +897,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -2008,6 +2112,160 @@ export interface operations {
             400: components["responses"]["InvalidBody"];
             401: components["responses"]["Unauthenticated"];
             /** @description Not yet, or not any more. Codes: `identity_first`, `verification_finished`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSalaryAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your salary account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryAccount"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    openSalaryAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /** @example {} */
+                "application/json": components["schemas"]["OpenSalaryAccount"];
+            };
+        };
+        responses: {
+            /** @description Your salary account, new or the one you had. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryAccount"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Your identity isn't verified yet. Code: `kyc_required`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description The BVN is missing (you verified with a NIN) or isn't 11 digits. Code: `invalid_fields`, on `bvn`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSalaryPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your payments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryPayments"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startTestSalaryPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "amount_kobo": 25000000
+                 *     }
+                 */
+                "application/json": components["schemas"]["TestSalaryPayment"];
+            };
+        };
+        responses: {
+            /** @description Asked for. It's `pending` until the provider confirms it. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryPayment"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Test payments are switched off here. Code: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Open your salary account first. Code: `salary_account_first`. */
             409: {
                 headers: {
                     [name: string]: unknown;
