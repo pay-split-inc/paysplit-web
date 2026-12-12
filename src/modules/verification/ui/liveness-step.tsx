@@ -67,6 +67,18 @@ export function LivenessStep({ kyc }: { kyc: Verification }) {
     reader.readAsDataURL(file)
   }
 
+  const upload = (
+    <input
+        type="file"
+        accept="image/jpeg,image/png"
+        capture="user"
+        className="sr-only"
+        onChange={(event) => {
+          fromFile(event.target.files?.[0])
+          event.target.value = '' // so the same photo can be chosen again
+        }}
+      />
+  )
   const problem = kyc.problem ? problems[kyc.problem] : undefined
   return (
     <div className="flex h-full flex-col gap-5">
@@ -87,16 +99,7 @@ export function LivenessStep({ kyc }: { kyc: Verification }) {
           </p>
           <label className="cursor-pointer rounded-lg border border-line px-4 py-2.5 font-medium hover:bg-gray-50">
             Upload a selfie
-            <input
-              type="file"
-              accept="image/jpeg,image/png"
-              capture="user"
-              className="sr-only"
-              onChange={(event) => {
-                fromFile(event.target.files?.[0])
-                event.target.value = '' // so the same photo can be chosen again
-              }}
-            />
+            {upload}
           </label>
         </div>
       ) : (
@@ -109,9 +112,16 @@ export function LivenessStep({ kyc }: { kyc: Verification }) {
         </div>
       )}
       {camera !== 'none' && (
-        <Button onClick={takeShot} busy={submit.isPending} disabled={camera !== 'on'} className="mt-auto">
-          Take shot
-        </Button>
+        <div className="mt-auto flex flex-col gap-3">
+          <Button onClick={takeShot} busy={submit.isPending} disabled={camera !== 'on'}>
+            Take shot
+          </Button>
+          {/* For a camera that never starts, such as when the permission prompt is ignored. */}
+          <label className="cursor-pointer self-center text-sm text-muted underline underline-offset-2 hover:text-ink">
+            Upload a photo instead
+            {upload}
+          </label>
+        </div>
       )}
       {submit.isPending && camera === 'none' && (
         <p role="status" className="text-center text-muted">
