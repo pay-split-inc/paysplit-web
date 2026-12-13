@@ -269,6 +269,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wallets/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move money back to your salary account
+         * @description Moves part or all of a wallet's money back to your salary account, at once. Make a
+         *     new `request_id` for each move you mean, and send the same one again when retrying:
+         *     it moves the money only once, and answers as before. The same `request_id` with a
+         *     different amount or wallet is refused with `request_reused`.
+         */
+        post: operations["withdrawFromWallet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/banks": {
         parameters: {
             query?: never;
@@ -599,6 +625,31 @@ export interface paths {
          *     run as a formula is prefixed with `'`.
          */
         get: operations["exportTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One transaction, as a receipt
+         * @description One movement of your money, with its reference, the split and rule it came from,
+         *     the transfer's latest status, and the payment provider's reference. Fees the
+         *     provider charges are PaySplit's, so none are taken from you.
+         */
+        get: operations["getTransaction"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1044,6 +1095,33 @@ export interface components {
         Transactions: {
             transactions: components["schemas"]["Transaction"][];
         };
+        WalletWithdrawal: {
+            amount_kobo: number;
+            /**
+             * Format: uuid
+             * @description Yours, new for each move. Sending it again moves nothing more.
+             */
+            request_id: string;
+        };
+        TransactionDetail: {
+            transaction: components["schemas"]["Transaction"];
+            /** @description Ours. The same movement always has the same one. */
+            reference: string;
+            /**
+             * Format: uuid
+             * @description The split it was part of.
+             */
+            run_id: string | null;
+            /** @description The rule */
+            rule_name: string | null;
+            /**
+             * @description For a transfer to a beneficiary, its latest status.
+             * @enum {string|null}
+             */
+            transfer_status: "pending" | "sent" | "failed" | null;
+            /** @description The payment provider's reference, when it went through them. */
+            provider_reference: string | null;
+        };
         Contact: {
             /** @description Two letters, such as NG. */
             country: string;
@@ -1119,7 +1197,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "nothing_to_split" | "no_active_rules" | "balance_changed" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "nothing_to_split" | "no_active_rules" | "balance_changed" | "not_enough_money" | "request_reused" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -1752,6 +1830,59 @@ export interface operations {
                 };
             };
             413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    withdrawFromWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The wallet's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "amount_kobo": 5000000,
+                 *       "request_id": "0b6f1f0e-3c2a-4a77-9d43-1f1a8f0c9b11"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WalletWithdrawal"];
+            };
+        };
+        responses: {
+            /** @description Moved. The wallet as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wallet"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description Nothing moved. Codes: `not_enough_money` (the wallet has less than that), or
+             *     `request_reused`.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };
@@ -2422,6 +2553,34 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transaction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

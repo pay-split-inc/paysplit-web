@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type Allocation,
   type NewSplitRule,
+  type SplitRuleDetails,
   type SplitPreview,
   type SplitRule,
   type SplitRun,
@@ -15,6 +16,7 @@ import {
   previewRun,
   removeRule,
   runNow,
+  updateRule,
 } from '../infrastructure/splitting-api'
 import { naira, percent } from '@/shared/money/naira'
 
@@ -34,6 +36,8 @@ function useRuleChange<T>(change: (input: T) => Promise<unknown>) {
 }
 
 export const useCreateRule = () => useRuleChange((rule: NewSplitRule) => createRule(rule))
+export const useUpdateRule = () =>
+  useRuleChange(({ id, details }: { id: string; details: SplitRuleDetails }) => updateRule(id, details))
 export const useActivateRule = () => useRuleChange(activateRule)
 export const usePauseRule = () => useRuleChange(pauseRule)
 export const useRemoveRule = () => useRuleChange(removeRule)

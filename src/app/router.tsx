@@ -3,6 +3,7 @@ import { dashboardRoutes } from '@/modules/dashboard'
 import { destinationsRoutes } from '@/modules/destinations'
 import { identityRoutes } from '@/modules/identity'
 import { ledgerRoutes } from '@/modules/ledger'
+import { settingsRoutes } from '@/modules/settings'
 import { LandingPage } from '@/modules/site'
 import { splittingRoutes } from '@/modules/splitting'
 import { systemRoutes } from '@/modules/system'
@@ -21,6 +22,7 @@ export const routeTree = rootRoute.addChildren([
   ...destinationsRoutes(rootRoute),
   ...splittingRoutes(rootRoute),
   ...ledgerRoutes(rootRoute),
+  ...settingsRoutes(rootRoute),
   ...verificationRoutes(rootRoute),
   ...systemRoutes(rootRoute),
 ])
