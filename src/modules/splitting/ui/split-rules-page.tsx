@@ -10,12 +10,14 @@ import { Modal } from '@/shared/ui/modal'
 import { TextField } from '@/shared/ui/text-field'
 import {
   type Allocation,
+  type SplitRule,
   describe,
   useActivateRule,
   useCreateRule,
   usePauseRule,
   useRemoveRule,
   useRules,
+  useUpdateRule,
 } from '../application/splitting'
 import { RunHistory } from './run-history'
 import { RunNowButton } from './run-now'
@@ -48,7 +50,7 @@ export function SplitRulesPage() {
           <Card title="Split history">
             <RunHistory />
           </Card>
-          {adding && <NewRule onClose={() => setAdding(false)} />}
+          {adding && <RuleForm onClose={() => setAdding(false)} />}
         </>
       )}
     </AppPage>
@@ -62,6 +64,7 @@ function RuleList() {
   const activate = useActivateRule()
   const pause = usePauseRule()
   const remove = useRemoveRule()
+  const [editing, setEditing] = useState<SplitRule>()
   if (rules.isPending) return <p className="text-muted">Loading…</p>
   if (rules.error) return <Alert>{rules.error.message}</Alert>
   if (rules.data.length === 0) return <p className="text-muted">No rules yet. Add one to start splitting your salary.</p>
@@ -104,6 +107,9 @@ function RuleList() {
                       {rule.status === 'draft' ? 'Turn on' : 'Resume'}
                     </button>
                   )}
+                  <button type="button" className="ml-4 text-brand-500" onClick={() => setEditing(rule)}>
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="ml-4 text-muted hover:text-red-600"
@@ -119,29 +125,38 @@ function RuleList() {
           </tbody>
         </table>
       </div>
+      {editing && <RuleForm rule={editing} onClose={() => setEditing(undefined)} />}
     </div>
   )
 }
 
-function NewRule({ onClose }: { onClose: () => void }) {
+/** The amount as typed in the form: naira, or a percentage. */
+function typed(allocation: Allocation): string {
+  return allocation.method === 'fixed' ? String(allocation.amount_kobo / 100) : String(allocation.basis_points / 100)
+}
+
+/** A new rule, or changes to `rule`. A rule's destination can't change: that takes a new rule. */
+function RuleForm({ rule, onClose }: { rule?: SplitRule; onClose: () => void }) {
   const wallets = useWallets()
   const beneficiaries = useBeneficiaries()
   const create = useCreateRule()
-  const [name, setName] = useState('')
-  const [destination, setDestination] = useState('')
-  const [method, setMethod] = useState<Allocation['method']>('percentage')
-  const [value, setValue] = useState('')
-  const [priority, setPriority] = useState('1')
+  const update = useUpdateRule()
+  const saving = rule ? update : create
+  const [name, setName] = useState(rule?.name ?? '')
+  const [destination, setDestination] = useState(rule ? `${rule.destination.type}:${rule.destination.id}` : '')
+  const [method, setMethod] = useState<Allocation['method']>(rule?.allocation.method ?? 'percentage')
+  const [value, setValue] = useState(rule ? typed(rule.allocation) : '')
+  const [priority, setPriority] = useState(String(rule?.priority ?? 1))
   const [valueError, setValueError] = useState<string>()
-  const problem = create.error ? fromApi(create.error) : undefined
+  const problem = saving.error ? fromApi(saving.error) : undefined
+  const title = rule ? 'Edit split rule' : 'New split rule'
 
   return (
-    <Modal title="New split rule" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <form
         className="flex flex-col gap-4 p-6"
         onSubmit={(event) => {
           event.preventDefault()
-          const [type, id] = destination.split(':') as ['wallet' | 'beneficiary', string]
           let allocation: Allocation
           if (method === 'fixed') {
             const kobo = toKobo(value)
@@ -153,32 +168,41 @@ function NewRule({ onClose }: { onClose: () => void }) {
             allocation = { method, basis_points: points }
           }
           setValueError(undefined)
-          create.mutate(
-            { name: name.trim(), destination: { type, id }, allocation, priority: Number(priority) },
-            { onSuccess: onClose },
-          )
+          const details = { name: name.trim(), allocation, priority: Number(priority) }
+          if (rule) {
+            update.mutate({ id: rule.id, details }, { onSuccess: onClose })
+          } else {
+            const [type, id] = destination.split(':') as ['wallet' | 'beneficiary', string]
+            create.mutate({ ...details, destination: { type, id } }, { onSuccess: onClose })
+          }
         }}
       >
-        <h2 className="text-xl font-semibold">New split rule</h2>
-        <p className="text-sm text-muted">It starts as a draft. Turn it on when you're ready.</p>
+        <h2 className="text-xl font-semibold">{title}</h2>
+        <p className="text-sm text-muted">
+          {rule
+            ? `It still sends to ${rule.destination.name}. An active rule stays active.`
+            : "It starts as a draft. Turn it on when you're ready."}
+        </p>
         <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} error={problem?.fields.name} />
-        <SelectField label="Send to" value={destination} onChange={setDestination} error={problem?.fields.destination}>
-          <option value="">Choose a wallet or beneficiary</option>
-          <optgroup label="Wallets">
-            {wallets.data?.map((wallet) => (
-              <option key={wallet.id} value={`wallet:${wallet.id}`}>
-                {wallet.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Beneficiaries">
-            {beneficiaries.data?.map((beneficiary) => (
-              <option key={beneficiary.id} value={`beneficiary:${beneficiary.id}`}>
-                {beneficiary.name}
-              </option>
-            ))}
-          </optgroup>
-        </SelectField>
+        {!rule && (
+          <SelectField label="Send to" value={destination} onChange={setDestination} error={problem?.fields.destination}>
+            <option value="">Choose a wallet or beneficiary</option>
+            <optgroup label="Wallets">
+              {wallets.data?.map((wallet) => (
+                <option key={wallet.id} value={`wallet:${wallet.id}`}>
+                  {wallet.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Beneficiaries">
+              {beneficiaries.data?.map((beneficiary) => (
+                <option key={beneficiary.id} value={`beneficiary:${beneficiary.id}`}>
+                  {beneficiary.name}
+                </option>
+              ))}
+            </optgroup>
+          </SelectField>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <SelectField label="How much" value={method} onChange={(next) => setMethod(next as Allocation['method'])}>
             <option value="percentage">A percentage</option>
@@ -200,8 +224,8 @@ function NewRule({ onClose }: { onClose: () => void }) {
           ))}
         </SelectField>
         <Alert>{problem?.form}</Alert>
-        <Button type="submit" disabled={!destination} busy={create.isPending}>
-          Save rule
+        <Button type="submit" disabled={!destination} busy={saving.isPending}>
+          {rule ? 'Save changes' : 'Save rule'}
         </Button>
       </form>
     </Modal>

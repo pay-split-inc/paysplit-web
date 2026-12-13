@@ -1,7 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { type Transaction, downloadStatement, listTransactions } from '../infrastructure/transactions-api'
+import {
+  type Transaction,
+  type TransactionDetail,
+  downloadStatement,
+  getTransaction,
+  listTransactions,
+} from '../infrastructure/transactions-api'
 
-export type { Transaction }
+export type { Transaction, TransactionDetail }
 
 export function useTransactions() {
   return useQuery({ queryKey: ['transactions'], queryFn: listTransactions })
@@ -53,4 +59,8 @@ export function monthlyFlows(transactions: Transaction[], months: number, now = 
     if (transaction.kind === 'salary_received') bucket.received += transaction.amount_kobo
   }
   return buckets
+}
+
+export function useTransaction(id: string) {
+  return useQuery({ queryKey: ['transactions', id], queryFn: () => getTransaction(id) })
 }

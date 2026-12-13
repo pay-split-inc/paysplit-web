@@ -29,12 +29,16 @@ export function AppHeader({ name, onLogOut }: { name: string; onLogOut?: () => v
           ))}
         </nav>
         <span className="flex items-center gap-3">
-          <span className="flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-ink">
+          <Link
+            to="/settings"
+            title="Profile & Settings"
+            className="flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-ink hover:bg-gray-50"
+          >
             <span className="grid size-6 place-items-center rounded-full bg-brand-500 text-xs font-semibold text-white" aria-hidden="true">
               {name.slice(0, 1).toUpperCase()}
             </span>
             {name}
-          </span>
+          </Link>
           {onLogOut && (
             <button type="button" onClick={onLogOut} className="text-sm text-muted hover:text-ink">
               Log out

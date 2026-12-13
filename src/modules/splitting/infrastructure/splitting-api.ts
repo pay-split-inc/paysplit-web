@@ -3,6 +3,7 @@ import type { components } from '@/shared/infrastructure/schema.gen'
 
 export type SplitRule = components['schemas']['SplitRule']
 export type NewSplitRule = components['schemas']['NewSplitRule']
+export type SplitRuleDetails = components['schemas']['SplitRuleDetails']
 export type Allocation = components['schemas']['Allocation']
 export type SplitRun = components['schemas']['SplitRun']
 export type SplitStep = components['schemas']['SplitStep']
@@ -17,6 +18,10 @@ export async function listRules(): Promise<SplitRule[]> {
 
 export function createRule(body: NewSplitRule): Promise<SplitRule> {
   return unwrap(api.POST('/v1/split-rules', { body }))
+}
+
+export function updateRule(id: string, body: SplitRuleDetails): Promise<SplitRule> {
+  return unwrap(api.PUT('/v1/split-rules/{id}', { ...one(id), body }))
 }
 
 export function activateRule(id: string): Promise<SplitRule> {

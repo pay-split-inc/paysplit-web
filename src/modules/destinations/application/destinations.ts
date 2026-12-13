@@ -15,6 +15,10 @@ import {
   lookUpAccount,
   removeBeneficiary,
   removeWallet,
+  updateBeneficiary,
+  updateWallet,
+  withdrawFromWallet,
+  type BeneficiaryChange,
 } from '../infrastructure/destinations-api'
 
 export type { Beneficiary, BeneficiaryCategory, Wallet, WalletCategory }
@@ -93,4 +97,30 @@ export function useLookUpAccount() {
 /** "rent" is "Rent". */
 export function label(category: string): string {
   return category.slice(0, 1).toUpperCase() + category.slice(1)
+}
+
+export function useUpdateWallet() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, details }: { id: string; details: WalletDetails }) => updateWallet(id, details),
+    onSuccess: () => client.invalidateQueries({ queryKey: WALLETS }),
+  })
+}
+
+/** Moving money changes the salary account and the history too. */
+export function useWithdraw() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, kobo, request }: { id: string; kobo: number; request: string }) =>
+      withdrawFromWallet(id, kobo, request),
+    onSuccess: () => client.invalidateQueries(),
+  })
+}
+
+export function useUpdateBeneficiary() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: BeneficiaryChange }) => updateBeneficiary(id, change),
+    onSuccess: () => client.invalidateQueries({ queryKey: BENEFICIARIES }),
+  })
 }
