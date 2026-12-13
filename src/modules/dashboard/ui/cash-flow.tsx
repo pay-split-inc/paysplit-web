@@ -6,7 +6,7 @@ import { Card } from '@/shared/ui/card'
 
 /** Money sent to wallets (up) and beneficiaries (down), by day or month. */
 export function CashFlow() {
-  const [range, setRange] = useState<Range>('6m')
+  const [range, setRange] = useState<Range>('7d')
   const flow = useCashFlow(range)
   const received = flow.buckets.reduce((sum, bucket) => sum + bucket.received, 0)
   const largest = Math.max(1, ...flow.buckets.flatMap((bucket) => [bucket.wallets, bucket.beneficiaries]))
