@@ -556,6 +556,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your money's history
+         * @description The latest 100 movements of your money, newest first. `kind` says what happened:
+         *     `salary_received` (into your salary account), `wallet_allocation` (salary account
+         *     to a wallet), `wallet_return` (a wallet back to your salary account),
+         *     `payout_started` (salary account to a beneficiary, on its way), `payout_completed`
+         *     (it arrived), `payout_failed` (it came back to your salary account). Moving money
+         *     between your own accounts is never counted as money received.
+         */
+        get: operations["listTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verification": {
         parameters: {
             query?: never;
@@ -976,6 +1001,22 @@ export interface components {
         SplitRunDetail: {
             run: components["schemas"]["SplitRun"];
             steps: components["schemas"]["SplitStep"][];
+        };
+        Transaction: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "salary_received" | "wallet_allocation" | "wallet_return" | "payout_started" | "payout_completed" | "payout_failed";
+            amount_kobo: number;
+            /** @description The wallet it went into or came out of, as it's called now. */
+            wallet_name: string | null;
+            /** @description The beneficiary it was sent to, as they're called now. */
+            beneficiary_name: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Transactions: {
+            transactions: components["schemas"]["Transaction"][];
         };
         Contact: {
             /** @description Two letters, such as NG. */
@@ -2298,6 +2339,30 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listTransactions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your transactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transactions"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
             413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
