@@ -10,13 +10,14 @@ import { Modal } from '@/shared/ui/modal'
 import { TextField } from '@/shared/ui/text-field'
 import { useOpenSalaryAccount, useSalaryAccount, useSalaryPayments, useTestPayment } from '../application/salary'
 
-/** The salary account's balance and number, or a way to open one. */
-export function SalaryCard() {
+/** The salary account's balance and number, or a way to open one. `holder`: whose it is. */
+export function SalaryCard({ holder }: { holder: string }) {
   const account = useSalaryAccount()
   const payments = useSalaryPayments()
   const client = useQueryClient()
-  const [paying, setPaying] = useState(false)
   const [opening, setOpening] = useState(false)
+  const [details, setDetails] = useState(false)
+  const [hidden, setHidden] = useState(() => localStorage.getItem('hide-balance') === 'yes')
 
   // When a payment lands, everything that shows money is out of date.
   const waiting = payments.data?.some((payment) => payment.status === 'pending') ?? false
@@ -32,37 +33,100 @@ export function SalaryCard() {
   if (!account.data) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted">Salary Account</p>
-        <p className="text-muted">Open your salary account to get an account number your salary can be paid into.</p>
-        <div className="w-56">
-          <Button onClick={() => setOpening(true)}>Open salary account</Button>
-        </div>
+        <p className="text-sm text-muted">Salary Account Balance</p>
+        <p className="text-4xl font-semibold tracking-tight">{naira(0)}</p>
+        <button type="button" className="w-fit text-sm text-brand-500 underline" onClick={() => setOpening(true)}>
+          Open your salary account
+        </button>
         {opening && <OpenAccount onClose={() => setOpening(false)} />}
       </div>
     )
   }
 
+  const toggle = () => {
+    localStorage.setItem('hide-balance', hidden ? 'no' : 'yes')
+    setHidden(!hidden)
+  }
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted">Salary Account Balance</p>
-      <p className="text-4xl font-semibold tracking-tight">{naira(account.data.balance_kobo)}</p>
-      <p className="text-sm text-muted">
-        {account.data.account_number} · {account.data.bank_name}
+      <p className="flex items-center gap-3 text-4xl font-semibold tracking-tight">
+        {hidden ? '₦ ••••••' : naira(account.data.balance_kobo)}
+        <button type="button" onClick={toggle} aria-label={hidden ? 'Show balance' : 'Hide balance'} aria-pressed={hidden}>
+          <svg viewBox="0 0 24 24" className="size-6 text-ink" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" />
+            {hidden && <path d="M3 3l18 18" />}
+          </svg>
+        </button>
       </p>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <div className="w-48">
-          <Button look="secondary" onClick={() => setPaying(true)}>
-            Test salary pay-in
-          </Button>
-        </div>
-        {waiting && (
-          <span role="status" className="text-sm text-amber-700">
-            A payment is on its way…
-          </span>
-        )}
-      </div>
-      {paying && <TestPayment onClose={() => setPaying(false)} />}
+      <p className="text-sm text-muted">
+        *****{account.data.account_number.slice(-4)} {holder}
+        <button type="button" className="ml-3 text-brand-500 underline" onClick={() => setDetails(true)}>
+          View Account Details
+        </button>
+      </p>
+      {waiting && (
+        <span role="status" className="text-sm text-amber-700">
+          A salary payment is on its way…
+        </span>
+      )}
+      {details && (
+        <AccountDetails
+          number={account.data.account_number}
+          bank={account.data.bank_name}
+          holder={holder}
+          onClose={() => setDetails(false)}
+        />
+      )}
     </div>
+  )
+}
+
+function AccountDetails({
+  number,
+  bank,
+  holder,
+  onClose,
+}: {
+  number: string
+  bank: string
+  holder: string
+  onClose: () => void
+}) {
+  const [copied, setCopied] = useState(false)
+  const [paying, setPaying] = useState(false)
+  if (paying) return <TestPayment onClose={onClose} />
+  return (
+    <Modal title="Salary account details" onClose={onClose}>
+      <div className="flex flex-col gap-4 p-6">
+        <h2 className="text-xl font-semibold">Your salary account</h2>
+        <p className="text-sm text-muted">Give these to your employer. Whatever is paid in is split by your active rules.</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 rounded-xl bg-gray-50 p-4 text-sm">
+          <dt className="text-muted">Account number</dt>
+          <dd className="flex items-center gap-3 font-medium">
+            {number}
+            <button
+              type="button"
+              className="text-brand-500"
+              onClick={() => {
+                void navigator.clipboard?.writeText(number)
+                setCopied(true)
+              }}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </dd>
+          <dt className="text-muted">Bank</dt>
+          <dd className="font-medium">{bank}</dd>
+          <dt className="text-muted">Name</dt>
+          <dd className="font-medium">{holder}</dd>
+        </dl>
+        <Button look="secondary" onClick={() => setPaying(true)}>
+          Test salary pay-in (sandbox)
+        </Button>
+      </div>
+    </Modal>
   )
 }
 
