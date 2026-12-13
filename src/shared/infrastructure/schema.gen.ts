@@ -479,6 +479,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/split-rules/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A rule's past splits
+         * @description The rule's part in each of its latest 50 splits, newest first. Still there after the
+         *     rule is deleted, so its history is never lost.
+         */
+        get: operations["getSplitRuleHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/split-rules/{id}/pause": {
         parameters: {
             query?: never;
@@ -658,6 +682,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money in and out, day by day
+         * @description For the dashboard's chart: for each day in Nigeria (West Africa Time) with any
+         *     activity, what salary arrived, what went to your wallets and what was sent to
+         *     beneficiaries. Days with nothing are left out. Both days are included, and the
+         *     range can be at most 366 days.
+         */
+        get: operations["getCashFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your notifications
+         * @description The latest 30, newest first, and how many you haven't read. You get one when a
+         *     salary arrives or is split, when Run now finishes, and when a transfer arrives or
+         *     fails. Each is also emailed to you once; emails never repeat names you typed, only
+         *     amounts.
+         */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark them all read
+         * @description Marks every unread notification read. Doing it again changes nothing.
+         */
+        post: operations["readNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verification": {
         parameters: {
             query?: never;
@@ -746,6 +836,27 @@ export interface paths {
          *     Tries are limited per person.
          */
         post: operations["openSalaryAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/salary-account/pay-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the day you expect your salary
+         * @description Shown as the expected next split run. It doesn't start anything: a split runs when
+         *     money actually arrives.
+         */
+        put: operations["setPayDay"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1122,6 +1233,48 @@ export interface components {
             /** @description The payment provider's reference, when it went through them. */
             provider_reference: string | null;
         };
+        CashFlow: {
+            days: {
+                /** Format: date */
+                date: string;
+                received_kobo: number;
+                to_wallets_kobo: number;
+                to_beneficiaries_kobo: number;
+            }[];
+        };
+        RuleHistory: {
+            steps: {
+                /** Format: uuid */
+                run_id: string;
+                /** @enum {string} */
+                trigger: "salary" | "manual";
+                /** Format: date-time */
+                created_at: string;
+                requested_kobo: number;
+                /** @description What left the salary account for it. Zero when skipped or failed. */
+                amount_kobo: number;
+                available_kobo: number | null;
+                /** @enum {string} */
+                status: "allocated" | "pending" | "sent" | "failed" | "insufficient_funds" | "too_small";
+            }[];
+        };
+        Notifications: {
+            unread_count: number;
+            notifications: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "salary_received" | "salary_split" | "split_run" | "transfer_sent" | "transfer_failed";
+                title: string;
+                body: string;
+                /** @description Where in the app to see more, such as /transactions. */
+                link: string;
+                /** Format: date-time */
+                read_at: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
         Contact: {
             /** @description Two letters, such as NG. */
             country: string;
@@ -1158,6 +1311,18 @@ export interface components {
             balance_kobo: number;
             /** Format: date-time */
             created_at: string;
+            /** @description The day of the month you expect your salary. Null until you set it. */
+            expected_pay_day: number | null;
+            /**
+             * Format: date
+             * @description When that day next comes, from today in Nigeria. In a short month the 31st is
+             *     its last day. Only a guide: a split runs when money actually arrives.
+             */
+            next_pay_date: string | null;
+        };
+        PayDay: {
+            /** @description The day of the month, or null to clear it. */
+            day: number | null;
         };
         OpenSalaryAccount: {
             /** @description 11 digits. Only needed if you verified with a NIN. */
@@ -2327,6 +2492,34 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getSplitRuleHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The rule's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule's history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleHistory"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     pauseSplitRule: {
         parameters: {
             query?: never;
@@ -2585,6 +2778,82 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getCashFlow: {
+        parameters: {
+            query: {
+                /** @description The first day, such as `2026-07-01`. */
+                from: string;
+                /** @description The last day, such as `2026-12-31`. Not before `from`. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The days with activity, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlow"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your notifications. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getVerification: {
         parameters: {
             query?: never;
@@ -2773,6 +3042,51 @@ export interface operations {
                 };
             };
             429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setPayDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "day": 25
+                 *     }
+                 */
+                "application/json": components["schemas"]["PayDay"];
+            };
+        };
+        responses: {
+            /** @description Saved. The account as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryAccount"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /** @description Open your salary account first. Code: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };
