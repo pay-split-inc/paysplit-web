@@ -476,6 +476,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/split-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your split history
+         * @description The latest 50, newest first. A run is `pending` while a transfer to a beneficiary is
+         *     still on its way; then `successful` if every rule's share got where it was going,
+         *     `partially_completed` if only some did, and `failed` if none did. What a run didn't
+         *     share out stays in your salary account (`remainder_kobo`).
+         */
+        get: operations["listSplitRuns"];
+        put?: never;
+        /**
+         * Split what's in your salary account now
+         * @description "Run now". Splits what's in your salary account by your active rules, exactly as
+         *     the preview showed: percentages are of that amount. Send the `available_kobo` from
+         *     the preview; if the balance has changed since, nothing moves and the answer is
+         *     `409 balance_changed`, so you never split an amount you didn't see. Money already
+         *     split never comes back to the salary account except from a failed transfer, so the
+         *     same money can't be split twice.
+         */
+        post: operations["runSplitNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-runs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What "Run now" would do
+         * @description Your active rules applied to what's in your salary account now. Nothing moves. Each
+         *     step's `status` is what it would become: `allocated` for a wallet, `pending` for a
+         *     transfer to a beneficiary, or skipped as `insufficient_funds` or `too_small`.
+         */
+        get: operations["previewSplitNow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/split-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One split, step by step
+         * @description One of your runs, with a step for each rule that was active, in the order they ran.
+         *     A skipped step says why: `insufficient_funds` (with what was left when its turn
+         *     came) or `too_small` (its share rounded down to nothing). The rule's name and
+         *     priority are as they were then.
+         */
+        get: operations["getSplitRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verification": {
         parameters: {
             query?: never;
@@ -822,6 +902,81 @@ export interface components {
         SplitRules: {
             split_rules: components["schemas"]["SplitRule"][];
         };
+        SplitRun: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `salary`: a salary payment arrived. `manual`: you asked for it.
+             * @enum {string}
+             */
+            trigger: "salary" | "manual";
+            /** @enum {string} */
+            status: "pending" | "successful" | "partially_completed" | "failed";
+            /** @description What percentages were taken of. */
+            base_kobo: number;
+            /** @description What could be shared out. */
+            available_kobo: number;
+            /** @description What stayed in the salary account. */
+            remainder_kobo: number;
+            /** @description Now in your wallets. */
+            to_wallets_kobo: number;
+            /** @description Arrived at beneficiaries' banks. */
+            to_beneficiaries_kobo: number;
+            /** @description Still on its way to beneficiaries. */
+            on_the_way_kobo: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description Null while it's pending.
+             */
+            finished_at: string | null;
+        };
+        SplitRuns: {
+            split_runs: components["schemas"]["SplitRun"][];
+        };
+        SplitStep: {
+            /** Format: uuid */
+            rule_id: string;
+            rule_name: string;
+            priority: number;
+            destination: {
+                /** @enum {string} */
+                type: "wallet" | "beneficiary";
+                /** Format: uuid */
+                id: string;
+                /** @description As it's called now. */
+                name: string;
+            };
+            /** @description What the rule asked for. Zero when its share rounded down to nothing. */
+            requested_kobo: number;
+            /** @description What left the salary account for it. Zero when skipped or failed. */
+            amount_kobo: number;
+            /** @description When skipped for lack of money, what was left when its turn came. */
+            available_kobo: number | null;
+            /**
+             * @description `allocated`: in the wallet. `pending`: on its way to the beneficiary. `sent`: the
+             *     beneficiary's bank has it. `failed`: the transfer failed and the money went back
+             *     to your salary account. `insufficient_funds` and `too_small`: skipped.
+             * @enum {string}
+             */
+            status: "allocated" | "pending" | "sent" | "failed" | "insufficient_funds" | "too_small";
+        };
+        SplitPreview: {
+            /** @description What's in your salary account. Send it back to run the split. */
+            available_kobo: number;
+            /** @description What would stay. */
+            remainder_kobo: number;
+            steps: components["schemas"]["SplitStep"][];
+        };
+        RunSplitNow: {
+            /** @description The `available_kobo` from the preview you agreed to. */
+            expected_available_kobo: number;
+        };
+        SplitRunDetail: {
+            run: components["schemas"]["SplitRun"];
+            steps: components["schemas"]["SplitStep"][];
+        };
         Contact: {
             /** @description Two letters, such as NG. */
             country: string;
@@ -897,7 +1052,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "nothing_to_split" | "no_active_rules" | "balance_changed" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -2006,6 +2161,143 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSplitRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRuns"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    runSplitNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "expected_available_kobo": 22000000
+                 *     }
+                 */
+                "application/json": components["schemas"]["RunSplitNow"];
+            };
+        };
+        responses: {
+            /** @description Split. Transfers to beneficiaries are on their way. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRunDetail"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            /**
+             * @description Nothing was split. Codes: `salary_account_first`, `nothing_to_split` (the salary
+             *     account is empty), `no_active_rules`, or `balance_changed` (look at the preview
+             *     again).
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    previewSplitNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /**
+             * @description Nothing to preview. Codes: `salary_account_first`, `nothing_to_split`, or
+             *     `no_active_rules`.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSplitRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
