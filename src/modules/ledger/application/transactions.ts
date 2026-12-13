@@ -44,9 +44,10 @@ export function useDownloadStatement() {
   })
 }
 
-export type Range = '30d' | '3m' | '6m' | '12m'
+export type Range = '7d' | '30d' | '3m' | '6m' | '12m'
 
 export const ranges: [Range, string][] = [
+  ['7d', 'Last 7 days'],
   ['30d', 'Last 30 days'],
   ['3m', 'Last 3 months'],
   ['6m', 'Last 6 months'],
@@ -68,9 +69,10 @@ export interface Bucket {
 
 /** The days or months a range covers, oldest first, each still empty. */
 function emptyBuckets(range: Range, now: Date): { key: string; label: string }[] {
-  if (range === '30d') {
-    return Array.from({ length: 30 }, (_, index) => {
-      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (29 - index))
+  if (range === '7d' || range === '30d') {
+    const days = range === '7d' ? 7 : 30
+    return Array.from({ length: days }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - index))
       return { key: day(date), label: new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short' }).format(date) }
     })
   }
@@ -84,17 +86,18 @@ function emptyBuckets(range: Range, now: Date): { key: string; label: string }[]
   })
 }
 
-/** Money in and out over a range: by day for 30 days, by month for longer. */
+/** Money in and out over a range: by day for up to 30 days, by month for longer. */
 export function useCashFlow(range: Range) {
   // Read once, so every render agrees on what today is.
   const [now] = useState(() => new Date())
   const buckets = emptyBuckets(range, now)
-  const from = range === '30d' ? buckets[0].key : `${buckets[0].key}-01`
+  const daily = range === '7d' || range === '30d'
+  const from = daily ? buckets[0].key : `${buckets[0].key}-01`
   const to = day(now)
   const flow = useQuery({ queryKey: ['cash-flow', from, to], queryFn: () => getCashFlow(from, to) })
   const filled: Bucket[] = buckets.map(({ label }) => ({ label, received: 0, wallets: 0, beneficiaries: 0 }))
   for (const entry of flow.data ?? []) {
-    const key = range === '30d' ? entry.date : entry.date.slice(0, 7)
+    const key = daily ? entry.date : entry.date.slice(0, 7)
     const index = buckets.findIndex((bucket) => bucket.key === key)
     if (index < 0) continue
     filled[index].received += entry.received_kobo
