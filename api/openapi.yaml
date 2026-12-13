@@ -1,0 +1,1810 @@
+openapi: 3.1.0
+info:
+  title: PaySplit API
+  version: 0.1.0
+  description: |
+    Splits a confirmed salary into wallets and beneficiaries.
+
+    Every response has an `X-Request-Id` header. Quote it when reporting a problem.
+servers:
+  - url: http://localhost:8090
+tags:
+  - name: system
+    description: Is the service up?
+  - name: auth
+    description: Accounts and signing in.
+  - name: users
+    description: People and their details.
+  - name: wallets
+    description: |
+      Pots a user saves into. Every amount is in whole kobo: 100 kobo is one naira.
+  - name: beneficiaries
+    description: Bank accounts a user sends money to.
+  - name: split rules
+    description: |
+      How a salary is shared out. Each rule sends part of it to one wallet or beneficiary.
+      Only active rules run, in order of priority: 1 first, 10 last, and the older of two
+      with the same priority. Percentages are of the whole salary, not of what's left.
+  - name: split runs
+    description: |
+      Splits that were carried out. A salary payment is split by your active rules as soon
+      as it arrives. Each run keeps a copy of what its rules said at the time.
+  - name: transactions
+    description: Every movement of your money, from the ledger.
+  - name: verification
+    description: |
+      KYC, for Nigeria: a BVN or NIN, then a selfie. Money can't move until it's approved.
+      Each check is limited per person, as it costs us money.
+  - name: salary
+    description: |
+      Each verified user's salary account: a real account number their employer pays into.
+      A payment only counts once the provider confirms it; then it's in the salary account.
+paths:
+  /healthz:
+    get:
+      operationId: checkHealth
+      tags: [system]
+      summary: Health check
+      description: Returns 200 when the API can reach its database. Needs no sign-in.
+      responses:
+        "200":
+          description: The API and its database are up.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "413":
+          description: "The request body is too large. Code: `payload_too_large`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: "Something unexpected went wrong. Code: `internal`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: "The database can't be reached, or it took too long. Codes: `db_unavailable`, `timed_out`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/auth/sign-up:
+    post:
+      operationId: signUp
+      tags: [auth]
+      summary: Create an account
+      description: |
+        Saves the account and emails a 6-digit code to its address. The account can't be
+        used until the code is confirmed.
+
+        The answer is the same whether or not the address already has an account. If it
+        has an active one, nothing changes and its owner is told by email. Signing up again
+        before confirming replaces the earlier details, password included.
+
+        Limited per email address and per internet address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignUp" }
+            example:
+              first_name: Ada
+              last_name: Obi
+              email: ada@example.com
+              password: plum-tiger-90
+      responses:
+        "202":
+          description: Accepted. If the address can be used, a code is on its way.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: check_email }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [auth]
+      summary: Confirm an email address
+      description: |
+        Checks the emailed code and the account's password, and makes the account active.
+        It doesn't sign the user in. Safe to repeat: an active account with the right
+        password gets the same answer, whatever the code.
+
+        `incorrect_details` never says which part was wrong, or whether the account exists.
+        Several in a row lock the address out, for longer each time. A code also stops
+        working after a few wrong tries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyEmail" }
+            example:
+              email: ada@example.com
+              password: plum-tiger-90
+              code: "123456"
+      responses:
+        "200":
+          description: The account is active.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: verified }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFieldsOrDetails" }
+        "429": { $ref: "#/components/responses/RateLimitedOrLocked" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/auth/resend-code:
+    post:
+      operationId: resendCode
+      tags: [auth]
+      summary: Email a new code
+      description: |
+        Sends a new code if the address has an account waiting to be confirmed. The old code
+        stops working. The answer is the same for every address.
+
+        One a minute per address, unless the server is set differently. Also counts towards
+        the limits on signing up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResendCode" }
+            example:
+              email: ada@example.com
+      responses:
+        "202":
+          description: Accepted. If an account is waiting, a code is on its way.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: check_email }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/auth/login:
+    post:
+      operationId: logIn
+      tags: [auth]
+      summary: Log in
+      description: |
+        Starts a session. Use the access token from the answer as `Authorization: Bearer ...`,
+        and call `/v1/auth/refresh` for a new one before it expires.
+
+        `incorrect_details` is the same whether or not the account exists. Several in a row
+        lock the address out, for longer each time; `/v1/auth/verify-email` counts towards
+        the same limit. Only the right password is told that an account is unverified or
+        suspended.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LogIn" }
+            example:
+              email: ada@example.com
+              password: plum-tiger-90
+      responses:
+        "200":
+          description: Logged in.
+          headers:
+            Set-Cookie:
+              description: |
+                `paysplit_refresh`, the refresh token. Scripts can't read it, and the browser
+                sends it only to us.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bearer" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "403": { $ref: "#/components/responses/NotAllowedIn" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFieldsOrDetails" }
+        "429": { $ref: "#/components/responses/RateLimitedOrLocked" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/auth/refresh:
+    post:
+      operationId: refresh
+      tags: [auth]
+      summary: Get a new access token
+      description: |
+        Needs no body: the browser sends the `paysplit_refresh` cookie, and gets a new one.
+        Each works once, except that calls within 20 seconds of each other get the same
+        answer, so tabs can refresh at the same time. Using an older one ends the session.
+      security: [{ refreshCookie: [] }]
+      responses:
+        "200":
+          description: Still logged in.
+          headers:
+            Set-Cookie:
+              description: |
+                `paysplit_refresh`, the refresh token. Scripts can't read it, and the browser
+                sends it only to us.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bearer" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/auth/logout:
+    post:
+      operationId: logOut
+      tags: [auth]
+      summary: Log out
+      description: Ends this session at once. Other devices stay logged in.
+      security: [{ accessToken: [] }]
+      responses:
+        "204":
+          description: Logged out.
+          headers:
+            Set-Cookie:
+              description: Deletes `paysplit_refresh`.
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [users]
+      summary: Your own details
+      description: The details of whoever is logged in.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your details.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/me/profile:
+    put:
+      operationId: setProfile
+      tags: [users]
+      summary: Set your country and phone
+      description: |
+        Both are needed before KYC. A Nigerian number may be written the local way, such as
+        `0803 456 7890`; it comes back in international form.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Contact" }
+            example:
+              country: NG
+              phone: "0803 456 7890"
+      responses:
+        "200":
+          description: Your details, changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/wallets:
+    post:
+      operationId: createWallet
+      tags: [wallets]
+      summary: Create a wallet
+      description: |
+        The new wallet is empty. Two of your wallets can't have the same name, whatever the
+        capitals: the second is refused with the field code `taken`. So sending this twice
+        makes one wallet.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletDetails" }
+            example:
+              name: House rent
+              category: rent
+              target_kobo: 120000000
+              description: Due every January
+      responses:
+        "201":
+          description: The new wallet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wallet" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/LimitReached" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    get:
+      operationId: listWallets
+      tags: [wallets]
+      summary: Your wallets
+      description: All of them, oldest first. Removed ones aren't included.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your wallets.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [wallets]
+                properties:
+                  wallets:
+                    type: array
+                    items: { $ref: "#/components/schemas/Wallet" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/wallets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The wallet's id.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getWallet
+      tags: [wallets]
+      summary: One wallet and its history
+      description: The wallet, what has gone in and out of it, and its 10 newest movements.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The wallet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletHistory" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: updateWallet
+      tags: [wallets]
+      summary: Change a wallet's details
+      description: |
+        Replaces all of its details: leaving out the target or description removes it. The
+        money in it isn't touched.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WalletDetails" }
+            example:
+              name: House rent
+              category: rent
+              target_kobo: 120000000
+              description: Due every January
+      responses:
+        "200":
+          description: The wallet, changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wallet" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: removeWallet
+      tags: [wallets]
+      summary: Remove a wallet
+      description: |
+        Refused while there's money in it, or a split rule sends money to it. Its history is kept, and its name can be used
+        again.
+      security: [{ accessToken: [] }]
+      responses:
+        "204":
+          description: Removed.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "There's money in the wallet, or a split rule sends money to it. Codes: `wallet_not_empty`, `has_rule`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/banks:
+    get:
+      operationId: listBanks
+      tags: [beneficiaries]
+      summary: Banks money can be sent to
+      description: |
+        Nigerian banks, by name. The list is remembered, so it can be a day old.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The banks.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Banks" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/banks/lookup:
+    post:
+      operationId: lookUpAccount
+      tags: [beneficiaries]
+      summary: Whose account is this?
+      description: |
+        Asks the bank, so the user can check the name before saving the account.
+        Limited per person, together with other requests that look up an account.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BankAccount" }
+            example:
+              bank_code: "044"
+              account_number: "0690000031"
+      responses:
+        "200":
+          description: The account exists.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountOwner" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/beneficiaries:
+    post:
+      operationId: createBeneficiary
+      tags: [beneficiaries]
+      summary: Add a beneficiary
+      description: |
+        Asks the bank who owns the account, and saves that name too. Sends no money.
+        Two of your beneficiaries can't have the same account: the second is refused with the
+        field code `taken`. So sending this twice adds one.
+        
+        Limited per person, together with other requests that look up an account.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewBeneficiary" }
+            example:
+              name: Mum
+              category: family
+              narration: Monthly upkeep
+              account:
+                bank_code: "044"
+                account_number: "0690000031"
+      responses:
+        "201":
+          description: The new beneficiary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Beneficiary" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/LimitReached" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    get:
+      operationId: listBeneficiaries
+      tags: [beneficiaries]
+      summary: Your beneficiaries
+      description: |
+        All of them, oldest first. Removed ones aren't included.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your beneficiaries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Beneficiaries" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/beneficiaries/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The beneficiary's id.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getBeneficiary
+      tags: [beneficiaries]
+      summary: One beneficiary
+      description: |
+        Their details, with most of the account number hidden.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The beneficiary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Beneficiary" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: updateBeneficiary
+      tags: [beneficiaries]
+      summary: Change a beneficiary
+      description: |
+        Replaces their details: leaving out the narration removes it. Leaving out the account
+        keeps the one they have; sending one checks it with the bank, as when adding them.
+        
+        Limited per person, together with other requests that look up an account.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BeneficiaryChange" }
+            example:
+              name: Mum
+              category: family
+      responses:
+        "200":
+          description: The beneficiary, changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Beneficiary" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: removeBeneficiary
+      tags: [beneficiaries]
+      summary: Remove a beneficiary
+      description: |
+        Refused while a split rule sends money to them. Their history is kept, and their account can be added again.
+      security: [{ accessToken: [] }]
+      responses:
+        "204":
+          description: Removed.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "A split rule sends money to them. Code: `has_rule`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-rules:
+    post:
+      operationId: createSplitRule
+      tags: [split rules]
+      summary: Create a split rule
+      description: |
+        It starts as a draft, which moves no money until it's activated. A wallet or beneficiary
+        has one rule at most: a second is refused with the field code `taken`.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewSplitRule" }
+            example:
+              name: Rent
+              destination:
+                type: wallet
+                id: 7d1f4f9e-4f7c-4c1e-9d53-0d0a4a1f3f5b
+              allocation:
+                method: percentage
+                basis_points: 1250
+              priority: 1
+      responses:
+        "201":
+          description: The new rule.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRule" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    get:
+      operationId: listSplitRules
+      tags: [split rules]
+      summary: Your split rules
+      description: |
+        All of them, in the order they run. Removed ones aren't included.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your rules.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRules" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-rules/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The rule's id.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getSplitRule
+      tags: [split rules]
+      summary: One split rule
+      description: |
+        One of your rules.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRule" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: updateSplitRule
+      tags: [split rules]
+      summary: Change a split rule
+      description: |
+        Replaces its name, allocation and priority. An active rule stays active. The destination
+        can't change: make another rule instead.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SplitRuleDetails" }
+            example:
+              name: Rent
+              allocation:
+                method: fixed
+                amount_kobo: 5000000
+              priority: 2
+      responses:
+        "200":
+          description: The rule, changed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRule" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: removeSplitRule
+      tags: [split rules]
+      summary: Remove a split rule
+      description: |
+        Its history is kept.
+      security: [{ accessToken: [] }]
+      responses:
+        "204":
+          description: Removed.
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-rules/{id}/activate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The rule's id.
+        schema: { type: string, format: uuid }
+    post:
+      operationId: activateSplitRule
+      tags: [split rules]
+      summary: Turn a split rule on
+      description: |
+        For the first time, or after pausing it. Doing it again changes nothing. Needs approved
+        KYC.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The rule, now active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRule" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Your identity isn't verified yet. Code: `kyc_required`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-rules/{id}/pause:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The rule's id.
+        schema: { type: string, format: uuid }
+    post:
+      operationId: pauseSplitRule
+      tags: [split rules]
+      summary: Turn a split rule off
+      description: |
+        Doing it again changes nothing.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The rule, now paused.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRule" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "It's a draft, so it was never on. Code: `rule_not_active`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-runs:
+    get:
+      operationId: listSplitRuns
+      tags: [split runs]
+      summary: Your split history
+      description: |
+        The latest 50, newest first. A run is `pending` while a transfer to a beneficiary is
+        still on its way; then `successful` if every rule's share got where it was going,
+        `partially_completed` if only some did, and `failed` if none did. What a run didn't
+        share out stays in your salary account (`remainder_kobo`).
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your runs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRuns" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: runSplitNow
+      tags: [split runs]
+      summary: Split what's in your salary account now
+      description: |
+        "Run now". Splits what's in your salary account by your active rules, exactly as
+        the preview showed: percentages are of that amount. Send the `available_kobo` from
+        the preview; if the balance has changed since, nothing moves and the answer is
+        `409 balance_changed`, so you never split an amount you didn't see. Money already
+        split never comes back to the salary account except from a failed transfer, so the
+        same money can't be split twice.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RunSplitNow" }
+            example:
+              expected_available_kobo: 22000000
+      responses:
+        "201":
+          description: Split. Transfers to beneficiaries are on their way.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRunDetail" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: |
+            Nothing was split. Codes: `salary_account_first`, `nothing_to_split` (the salary
+            account is empty), `no_active_rules`, or `balance_changed` (look at the preview
+            again).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-runs/preview:
+    get:
+      operationId: previewSplitNow
+      tags: [split runs]
+      summary: What "Run now" would do
+      description: |
+        Your active rules applied to what's in your salary account now. Nothing moves. Each
+        step's `status` is what it would become: `allocated` for a wallet, `pending` for a
+        transfer to a beneficiary, or skipped as `insufficient_funds` or `too_small`.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitPreview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: |
+            Nothing to preview. Codes: `salary_account_first`, `nothing_to_split`, or
+            `no_active_rules`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/split-runs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The run's id.
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getSplitRun
+      tags: [split runs]
+      summary: One split, step by step
+      description: |
+        One of your runs, with a step for each rule that was active, in the order they ran.
+        A skipped step says why: `insufficient_funds` (with what was left when its turn
+        came) or `too_small` (its share rounded down to nothing). The rule's name and
+        priority are as they were then.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SplitRunDetail" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/transactions:
+    get:
+      operationId: listTransactions
+      tags: [transactions]
+      summary: Your money's history
+      description: |
+        The latest 100 movements of your money, newest first. `kind` says what happened:
+        `salary_received` (into your salary account), `wallet_allocation` (salary account
+        to a wallet), `wallet_return` (a wallet back to your salary account),
+        `payout_started` (salary account to a beneficiary, on its way), `payout_completed`
+        (it arrived), `payout_failed` (it came back to your salary account). Moving money
+        between your own accounts is never counted as money received.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your transactions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transactions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/verification:
+    get:
+      operationId: getVerification
+      tags: [verification]
+      summary: Your KYC
+      description: |
+        How far you've got, and what's next.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your KYC.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/verification/identity:
+    post:
+      operationId: submitIdentity
+      tags: [verification]
+      summary: Check a BVN or NIN
+      description: |
+        Asks the provider about the number, and keeps it, encrypted, for the selfie step.
+        Sending another replaces it, until the check is finished; it doesn't reset the selfie tries.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IdentityNumber" }
+            example:
+              id_type: bvn
+              number: "22222222222"
+      responses:
+        "200":
+          description: The number is known. A selfie is next.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: "Not yet, or not any more. Codes: `profile_incomplete` (set the country to NG and a phone first), `verification_finished`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/verification/selfie:
+    post:
+      operationId: submitSelfie
+      tags: [verification]
+      summary: Check it's really you
+      description: |
+        Checks the photo is of a live person, and the one on record for the number. Both must
+        pass to be approved. Otherwise the status is `action_required`, with the reason in
+        `problem`, until the tries run out and it's `rejected`. The photo isn't kept.
+
+        Bodies up to 3 MB are allowed here, unless the server is set differently.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Selfie" }
+            example:
+              image: "/9j/4AAQSkZJRgABAQ..."
+      responses:
+        "200":
+          description: "The result: `approved`, `action_required` or `rejected`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verification" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409":
+          description: "Not yet, or not any more. Codes: `identity_first`, `verification_finished`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/salary-account:
+    get:
+      operationId: getSalaryAccount
+      tags: [salary]
+      summary: Your salary account
+      description: |
+        The account number to give your employer, and what's in it.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your salary account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryAccount" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: openSalaryAccount
+      tags: [salary]
+      summary: Open your salary account
+      description: |
+        Opens a permanent account number at the provider, once KYC is approved. Safe to
+        repeat: once you have one, it's returned as it is, and the provider isn't asked again.
+
+        The provider needs a BVN. If you verified with a BVN, that one is used and `bvn` is
+        ignored. If you verified with a NIN, send your BVN in `bvn`; it isn't kept.
+        Tries are limited per person.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenSalaryAccount" }
+            example: {}
+      responses:
+        "200":
+          description: Your salary account, new or the one you had.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryAccount" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: "Your identity isn't verified yet. Code: `kyc_required`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422":
+          description: "The BVN is missing (you verified with a NIN) or isn't 11 digits. Code: `invalid_fields`, on `bvn`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/salary-payments:
+    get:
+      operationId: listSalaryPayments
+      tags: [salary]
+      summary: Payments into your salary account
+      description: |
+        The latest 50, newest first. `pending` ones are still waiting for the provider.
+      security: [{ accessToken: [] }]
+      responses:
+        "200":
+          description: Your payments.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryPayments" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/salary-payments/test:
+    post:
+      operationId: startTestSalaryPayment
+      tags: [salary]
+      summary: Have the test bank pay you a salary
+      description: |
+        Sandbox only; elsewhere this is `404`. Asks the provider's test bank to pay the
+        amount into your salary account. It answers at once with a `pending` payment. The
+        money usually arrives within a minute, and the payment becomes `received` once the
+        provider confirms it. If it hasn't arrived in an hour, it becomes `failed`.
+
+        The whole amount counts as received: the provider's fee is ours to pay, not yours.
+        Limited per person.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TestSalaryPayment" }
+            example:
+              amount_kobo: 25000000
+      responses:
+        "202":
+          description: Asked for. It's `pending` until the provider confirms it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalaryPayment" }
+        "400": { $ref: "#/components/responses/InvalidBody" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: "Test payments are switched off here. Code: `not_found`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Open your salary account first. Code: `salary_account_first`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    accessToken: { type: http, scheme: bearer, bearerFormat: JWT }
+    refreshCookie: { type: apiKey, in: cookie, name: paysplit_refresh }
+  responses:
+    Unauthenticated:
+      description: "Not logged in, or not any more. Code: `unauthenticated`."
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, const: Bearer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: "It doesn't exist, or isn't yours. Code: `not_found`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    LimitReached:
+      description: "You have as many as you may. Code: `limit_reached`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotAllowedIn:
+      description: "The password is right, but the account can't be used. Codes: `email_not_verified`, `account_suspended`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidFieldsOrDetails:
+      description: "Some fields need fixing, or the details are wrong. Codes: `invalid_fields`, `incorrect_details`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimitedOrLocked:
+      description: "Too many requests, or too many wrong tries. Codes: `rate_limited`, `locked`."
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidBody:
+      description: "The body isn't valid JSON, or has missing, extra or wrongly typed fields. Code: `invalid_body`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    PayloadTooLarge:
+      description: "The request body is too large. Code: `payload_too_large`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    UnsupportedMediaType:
+      description: "The body isn't labelled `application/json`. Code: `unsupported_media_type`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidFields:
+      description: "Some fields need fixing; `error.fields` lists them. The password is only checked once the email is valid. Code: `invalid_fields`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: "Too many requests. Code: `rate_limited`."
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Internal:
+      description: "Something unexpected went wrong. Code: `internal`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: "Something we depend on is down, or it took too long. Codes: `unavailable`, `timed_out`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+    SignUp:
+      type: object
+      additionalProperties: false
+      required: [first_name, last_name, email, password]
+      properties:
+        first_name: { type: string, minLength: 1, maxLength: 100 }
+        last_name: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          maxLength: 128
+          description: |
+            At least 12 characters, unless the server is set differently. Must not contain
+            the email's name or a common password.
+    VerifyEmail:
+      type: object
+      additionalProperties: false
+      required: [email, password, code]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, format: password, writeOnly: true }
+        code: { type: string, pattern: "^[0-9]{6}$" }
+    LogIn:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, format: password, writeOnly: true }
+    Bearer:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, minimum: 1, description: Seconds until it expires. }
+    Me:
+      type: object
+      additionalProperties: false
+      required: [id, email, first_name, last_name, country, phone]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        country: { type: [string, "null"], description: "Two letters, such as NG. Null until filled in." }
+        phone: { type: [string, "null"], description: "International, such as +2348012345678. Null until filled in." }
+    ResendCode:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    WalletCategory:
+      type: string
+      enum: [savings, emergency, rent, bills, education, travel, investment, other]
+    WalletDetails:
+      type: object
+      additionalProperties: false
+      required: [name, category]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        category: { $ref: "#/components/schemas/WalletCategory" }
+        target_kobo:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 10000000000000
+          description: A goal. It limits nothing.
+        description: { type: [string, "null"], maxLength: 200, description: One line. Blank counts as none. }
+    Wallet:
+      type: object
+      additionalProperties: false
+      required: [id, name, category, target_kobo, description, balance_kobo, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 50 }
+        category: { $ref: "#/components/schemas/WalletCategory" }
+        target_kobo: { type: [integer, "null"], minimum: 1, description: A goal. It limits nothing. }
+        description: { type: [string, "null"] }
+        balance_kobo: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+    WalletHistory:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - category
+        - target_kobo
+        - description
+        - balance_kobo
+        - created_at
+        - total_in_kobo
+        - total_out_kobo
+        - recent
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 50 }
+        category: { $ref: "#/components/schemas/WalletCategory" }
+        target_kobo: { type: [integer, "null"], minimum: 1, description: A goal. It limits nothing. }
+        description: { type: [string, "null"] }
+        balance_kobo: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        total_in_kobo: { type: integer, minimum: 0, description: Everything ever put in. }
+        total_out_kobo: { type: integer, minimum: 0, description: Everything ever moved back to the salary account. }
+        recent:
+          type: array
+          maxItems: 10
+          description: Newest first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [transaction_id, direction, amount_kobo, at]
+            properties:
+              transaction_id: { type: string, format: uuid }
+              direction: { type: string, enum: [in, out] }
+              amount_kobo: { type: integer, minimum: 1 }
+              at: { type: string, format: date-time }
+    Banks:
+      type: object
+      additionalProperties: false
+      required: [banks]
+      properties:
+        banks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name]
+            properties:
+              code: { type: string }
+              name: { type: string }
+    BankAccount:
+      type: object
+      additionalProperties: false
+      required: [bank_code, account_number]
+      properties:
+        bank_code: { type: string, description: A code from the list of banks. }
+        account_number: { type: string, pattern: "^[0-9]{10}$" }
+    AccountOwner:
+      type: object
+      additionalProperties: false
+      required: [bank_name, account_name]
+      properties:
+        bank_name: { type: string }
+        account_name: { type: string, description: Who the bank says owns it. }
+    BeneficiaryCategory:
+      type: string
+      enum: [family, personal, rent, utilities, education, bills, other]
+    NewBeneficiary:
+      type: object
+      additionalProperties: false
+      required: [name, category, account]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        category: { $ref: "#/components/schemas/BeneficiaryCategory" }
+        narration:
+          type: [string, "null"]
+          maxLength: 50
+          description: What they see on their bank statement. One line. Blank counts as none.
+        account: { $ref: "#/components/schemas/BankAccount" }
+    BeneficiaryChange:
+      type: object
+      additionalProperties: false
+      required: [name, category]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        category: { $ref: "#/components/schemas/BeneficiaryCategory" }
+        narration:
+          type: [string, "null"]
+          maxLength: 50
+          description: What they see on their bank statement. One line. Blank counts as none.
+        account:
+          description: Leave it out to keep the account they have.
+          oneOf:
+            - $ref: "#/components/schemas/BankAccount"
+            - type: "null"
+    Beneficiary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - category
+        - narration
+        - bank_code
+        - bank_name
+        - masked_account_number
+        - account_name
+        - created_at
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        category: { $ref: "#/components/schemas/BeneficiaryCategory" }
+        narration: { type: [string, "null"] }
+        bank_code: { type: string }
+        bank_name: { type: string }
+        masked_account_number: { type: string, pattern: "^\\*{6}[0-9]{4}$" }
+        account_name: { type: string, description: Who the bank says owns it. }
+        created_at: { type: string, format: date-time }
+    Beneficiaries:
+      type: object
+      additionalProperties: false
+      required: [beneficiaries]
+      properties:
+        beneficiaries:
+          type: array
+          items: { $ref: "#/components/schemas/Beneficiary" }
+    Allocation:
+      description: How much to send.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [method, amount_kobo]
+          properties:
+            method: { type: string, const: fixed }
+            amount_kobo: { type: integer, minimum: 1, maximum: 10000000000000 }
+        - type: object
+          additionalProperties: false
+          required: [method, basis_points]
+          properties:
+            method: { type: string, const: percentage }
+            basis_points: { type: integer, minimum: 1, maximum: 10000, description: 100 is 1%. }
+    NewSplitRule:
+      type: object
+      additionalProperties: false
+      required: [name, destination, allocation, priority]
+      properties:
+        destination:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type: { type: string, enum: [wallet, beneficiary] }
+            id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        allocation: { $ref: "#/components/schemas/Allocation" }
+        priority: { type: integer, minimum: 1, maximum: 10, description: 1 runs first. }
+    SplitRuleDetails:
+      type: object
+      additionalProperties: false
+      required: [name, allocation, priority]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        allocation: { $ref: "#/components/schemas/Allocation" }
+        priority: { type: integer, minimum: 1, maximum: 10, description: 1 runs first. }
+    SplitRule:
+      type: object
+      additionalProperties: false
+      required: [id, name, destination, allocation, priority, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        destination:
+          type: object
+          additionalProperties: false
+          required: [type, id, name, category]
+          properties:
+            type: { type: string, enum: [wallet, beneficiary] }
+            id: { type: string, format: uuid }
+            name: { type: string }
+            category: { type: string, description: One of the wallet or beneficiary categories. }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        allocation: { $ref: "#/components/schemas/Allocation" }
+        priority: { type: integer, minimum: 1, maximum: 10, description: 1 runs first. }
+        status: { type: string, enum: [draft, active, paused] }
+        created_at: { type: string, format: date-time }
+    SplitRules:
+      type: object
+      additionalProperties: false
+      required: [split_rules]
+      properties:
+        split_rules:
+          type: array
+          items: { $ref: "#/components/schemas/SplitRule" }
+    SplitRun:
+      type: object
+      additionalProperties: false
+      required:
+        [id, trigger, status, base_kobo, available_kobo, remainder_kobo, to_wallets_kobo,
+         to_beneficiaries_kobo, on_the_way_kobo, created_at, finished_at]
+      properties:
+        id: { type: string, format: uuid }
+        trigger:
+          type: string
+          enum: [salary, manual]
+          description: "`salary`: a salary payment arrived. `manual`: you asked for it."
+        status: { type: string, enum: [pending, successful, partially_completed, failed] }
+        base_kobo: { type: integer, minimum: 1, description: What percentages were taken of. }
+        available_kobo: { type: integer, minimum: 1, description: What could be shared out. }
+        remainder_kobo: { type: integer, minimum: 0, description: What stayed in the salary account. }
+        to_wallets_kobo: { type: integer, minimum: 0, description: Now in your wallets. }
+        to_beneficiaries_kobo:
+          type: integer
+          minimum: 0
+          description: Arrived at beneficiaries' banks.
+        on_the_way_kobo:
+          type: integer
+          minimum: 0
+          description: Still on its way to beneficiaries.
+        created_at: { type: string, format: date-time }
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null while it's pending.
+    SplitRuns:
+      type: object
+      additionalProperties: false
+      required: [split_runs]
+      properties:
+        split_runs:
+          type: array
+          items: { $ref: "#/components/schemas/SplitRun" }
+    SplitStep:
+      type: object
+      additionalProperties: false
+      required:
+        [rule_id, rule_name, priority, destination, requested_kobo, amount_kobo,
+         available_kobo, status]
+      properties:
+        rule_id: { type: string, format: uuid }
+        rule_name: { type: string }
+        priority: { type: integer, minimum: 1, maximum: 10 }
+        destination:
+          type: object
+          additionalProperties: false
+          required: [type, id, name]
+          properties:
+            type: { type: string, enum: [wallet, beneficiary] }
+            id: { type: string, format: uuid }
+            name: { type: string, description: As it's called now. }
+        requested_kobo:
+          type: integer
+          minimum: 0
+          description: What the rule asked for. Zero when its share rounded down to nothing.
+        amount_kobo:
+          type: integer
+          minimum: 0
+          description: What left the salary account for it. Zero when skipped or failed.
+        available_kobo:
+          type: [integer, "null"]
+          minimum: 0
+          description: When skipped for lack of money, what was left when its turn came.
+        status:
+          type: string
+          enum: [allocated, pending, sent, failed, insufficient_funds, too_small]
+          description: |
+            `allocated`: in the wallet. `pending`: on its way to the beneficiary. `sent`: the
+            beneficiary's bank has it. `failed`: the transfer failed and the money went back
+            to your salary account. `insufficient_funds` and `too_small`: skipped.
+    SplitPreview:
+      type: object
+      additionalProperties: false
+      required: [available_kobo, remainder_kobo, steps]
+      properties:
+        available_kobo:
+          type: integer
+          minimum: 1
+          description: What's in your salary account. Send it back to run the split.
+        remainder_kobo: { type: integer, minimum: 0, description: What would stay. }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/SplitStep" }
+    RunSplitNow:
+      type: object
+      additionalProperties: false
+      required: [expected_available_kobo]
+      properties:
+        expected_available_kobo:
+          type: integer
+          minimum: 1
+          description: The `available_kobo` from the preview you agreed to.
+    SplitRunDetail:
+      type: object
+      additionalProperties: false
+      required: [run, steps]
+      properties:
+        run: { $ref: "#/components/schemas/SplitRun" }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/SplitStep" }
+    Transaction:
+      type: object
+      additionalProperties: false
+      required: [id, kind, amount_kobo, wallet_name, beneficiary_name, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind:
+          type: string
+          enum:
+            [salary_received, wallet_allocation, wallet_return, payout_started,
+             payout_completed, payout_failed]
+        amount_kobo: { type: integer, minimum: 1 }
+        wallet_name:
+          type: [string, "null"]
+          description: The wallet it went into or came out of, as it's called now.
+        beneficiary_name:
+          type: [string, "null"]
+          description: The beneficiary it was sent to, as they're called now.
+        created_at: { type: string, format: date-time }
+    Transactions:
+      type: object
+      additionalProperties: false
+      required: [transactions]
+      properties:
+        transactions:
+          type: array
+          items: { $ref: "#/components/schemas/Transaction" }
+    Contact:
+      type: object
+      additionalProperties: false
+      required: [country, phone]
+      properties:
+        country: { type: string, pattern: "^[A-Za-z]{2}$", description: "Two letters, such as NG." }
+        phone: { type: string, maxLength: 30 }
+    IdentityNumber:
+      type: object
+      additionalProperties: false
+      required: [id_type, number]
+      properties:
+        id_type: { type: string, enum: [bvn, nin] }
+        number: { type: string, description: 11 digits. Spaces are ignored. }
+    Selfie:
+      type: object
+      additionalProperties: false
+      required: [image]
+      properties:
+        image: { type: string, description: "A JPEG or PNG, as base64. A `data:` prefix is allowed." }
+    Verification:
+      type: object
+      additionalProperties: false
+      required: [status, id_type, masked_id, problem, selfie_tries_left]
+      properties:
+        status: { type: string, enum: [not_started, in_progress, action_required, approved, rejected] }
+        id_type: { type: [string, "null"], enum: [bvn, nin, null] }
+        masked_id: { type: [string, "null"], description: "All but the last 4 digits hidden." }
+        problem:
+          type: [string, "null"]
+          enum: [not_live, no_match, null]
+          description: Why the last selfie wasn't accepted.
+        selfie_tries_left: { type: integer, minimum: 0 }
+    SalaryAccount:
+      type: object
+      additionalProperties: false
+      required: [account_number, bank_name, balance_kobo, created_at]
+      properties:
+        account_number: { type: string, pattern: "^[0-9]{10}$" }
+        bank_name: { type: string }
+        balance_kobo: { type: integer, minimum: 0, description: "Received, and not yet split." }
+        created_at: { type: string, format: date-time }
+    OpenSalaryAccount:
+      type: object
+      additionalProperties: false
+      properties:
+        bvn: { type: string, description: "11 digits. Only needed if you verified with a NIN." }
+    TestSalaryPayment:
+      type: object
+      additionalProperties: false
+      required: [amount_kobo]
+      properties:
+        amount_kobo: { type: integer, minimum: 1, maximum: 10000000000000 }
+    SalaryPayment:
+      type: object
+      additionalProperties: false
+      required: [id, status, requested_kobo, amount_kobo, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, received, failed] }
+        requested_kobo: { type: integer, minimum: 1 }
+        amount_kobo:
+          type: [integer, "null"]
+          minimum: 1
+          description: What arrived, once it's received. It's what counts.
+        created_at: { type: string, format: date-time }
+    SalaryPayments:
+      type: object
+      additionalProperties: false
+      required: [payments]
+      properties:
+        payments:
+          type: array
+          items: { $ref: "#/components/schemas/SalaryPayment" }
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: { type: string, description: Its name in the request. }
+        code:
+          type: string
+          description: Stable. Clients switch on this.
+          enum: [required, invalid, too_short, too_long, too_easy, taken]
+        message: { type: string, description: For people. The wording may change. }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable. Clients switch on this.
+              enum:
+                - not_found
+                - method_not_allowed
+                - payload_too_large
+                - internal
+                - db_unavailable
+                - timed_out
+                - invalid_body
+                - unsupported_media_type
+                - invalid_fields
+                - rate_limited
+                - incorrect_details
+                - wallet_not_empty
+                - has_rule
+                - profile_incomplete
+                - identity_first
+                - verification_finished
+                - kyc_required
+                - salary_account_first
+                - nothing_to_split
+                - no_active_rules
+                - balance_changed
+                - rule_not_active
+                - limit_reached
+                - locked
+                - unauthenticated
+                - email_not_verified
+                - account_suspended
+                - unavailable
+            message:
+              type: string
+              description: For people. The wording may change.
+            fields:
+              type: array
+              minItems: 1
+              description: What's wrong with each field. Only with the code `invalid_fields`.
+              items: { $ref: "#/components/schemas/FieldError" }
