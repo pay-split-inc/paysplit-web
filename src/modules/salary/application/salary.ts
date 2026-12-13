@@ -5,6 +5,7 @@ import {
   getSalaryAccount,
   listPayments,
   openSalaryAccount,
+  setPayDay,
   startTestPayment,
 } from '../infrastructure/salary-api'
 
@@ -39,5 +40,13 @@ export function useTestPayment() {
   return useMutation({
     mutationFn: startTestPayment,
     onSuccess: () => client.invalidateQueries({ queryKey: PAYMENTS }),
+  })
+}
+
+export function useSetPayDay() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: setPayDay,
+    onSuccess: (account) => client.setQueryData(ACCOUNT, account),
   })
 }

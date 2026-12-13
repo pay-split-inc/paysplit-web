@@ -9,6 +9,7 @@ import {
   type SplitStep,
   activateRule,
   createRule,
+  getRuleHistory,
   getRun,
   listRules,
   listRuns,
@@ -93,4 +94,8 @@ const runWords: Record<SplitRun['status'], string> = {
 export function runStatus(status: SplitRun['status']) {
   const tone = status === 'successful' ? 'green' : status === 'pending' ? 'amber' : status === 'failed' ? 'red' : 'blue'
   return { words: runWords[status], tone } as const
+}
+
+export function useRuleHistory(id: string) {
+  return useQuery({ queryKey: [...RULES, id, 'history'], queryFn: () => getRuleHistory(id) })
 }

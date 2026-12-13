@@ -1,12 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { AppPage, type Me, useSetContact } from '@/modules/identity'
-import { useSalaryAccount } from '@/modules/salary'
+import { useSalaryAccount, useSetPayDay } from '@/modules/salary'
 import { useVerification } from '@/modules/verification'
 import { fromApi } from '@/shared/errors/form-errors'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
-import { Badge, Card, type Tone } from '@/shared/ui/card'
+import { Badge, Card, SelectField, type Tone } from '@/shared/ui/card'
 import { TextField } from '@/shared/ui/text-field'
 
 export function SettingsPage() {
@@ -34,6 +34,9 @@ export function SettingsPage() {
           </Card>
           <Card title="Salary account">
             <SalaryAccount holder={`${me.first_name} ${me.last_name}`} />
+          </Card>
+          <Card title="Pay day">
+            <PayDay />
           </Card>
         </div>
       )}
@@ -165,5 +168,51 @@ function SalaryAccount({ holder }: { holder: string }) {
         ['Opened', new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium' }).format(new Date(account.data.created_at))],
       ]}
     />
+  )
+}
+
+const longDate = new Intl.DateTimeFormat('en-NG', { dateStyle: 'full' })
+
+/** The day of the month the salary is expected, to show when the next split should run. */
+function PayDay() {
+  const account = useSalaryAccount()
+  const save = useSetPayDay()
+  const [day, setDay] = useState<string>()
+  if (account.isPending) return <p className="text-muted">Loading…</p>
+  if (!account.data) return <p className="text-sm text-muted">Open your salary account first.</p>
+  const chosen = day ?? String(account.data.expected_pay_day ?? '')
+  const problem = save.error ? fromApi(save.error) : undefined
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save.mutate(chosen ? Number(chosen) : null)
+      }}
+    >
+      <p className="text-sm text-muted">
+        The day of the month your salary usually arrives. It only shows when to expect the next split: a split runs
+        when the money actually arrives.
+      </p>
+      <SelectField label="Day of the month" value={chosen} onChange={setDay} error={problem?.fields.day}>
+        <option value="">Not set</option>
+        {Array.from({ length: 31 }, (_, index) => (
+          <option key={index + 1} value={String(index + 1)}>
+            {index + 1}
+          </option>
+        ))}
+      </SelectField>
+      {account.data.next_pay_date && (
+        <p className="text-sm">
+          Next expected: <strong>{longDate.format(new Date(`${account.data.next_pay_date}T12:00:00`))}</strong>
+        </p>
+      )}
+      <Alert>{problem?.form}</Alert>
+      <div className="w-40">
+        <Button type="submit" busy={save.isPending}>
+          Save
+        </Button>
+      </div>
+    </form>
   )
 }
