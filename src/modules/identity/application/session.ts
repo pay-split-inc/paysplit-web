@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  forgotPassword,
+  resetPassword,
   type Credentials,
   type Me,
   type NewAccount,
@@ -64,6 +66,17 @@ export function useResendCode() {
     mutationFn: async () => {
       if (waiting) await resendCode(waiting.email)
     },
+  })
+}
+
+export function useForgotPassword() {
+  return useMutation({ mutationFn: (email: string) => forgotPassword(email) })
+}
+
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: ({ email, code, password }: { email: string; code: string; password: string }) =>
+      resetPassword(email, code, password),
   })
 }
 
