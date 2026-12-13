@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { label, useBeneficiaries, useWallets } from '@/modules/destinations'
 import { AppPage } from '@/modules/identity'
 import { fromApi } from '@/shared/errors/form-errors'
-import { toBasisPoints, toKobo } from '@/shared/money/naira'
+import { naira, toBasisPoints, toKobo } from '@/shared/money/naira'
 import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Badge, Card, SelectField } from '@/shared/ui/card'
@@ -16,6 +16,8 @@ import {
   useCreateRule,
   usePauseRule,
   useRemoveRule,
+  stepStatus,
+  useRuleHistory,
   useRules,
   useUpdateRule,
 } from '../application/splitting'
@@ -65,6 +67,7 @@ function RuleList() {
   const pause = usePauseRule()
   const remove = useRemoveRule()
   const [editing, setEditing] = useState<SplitRule>()
+  const [history, setHistory] = useState<SplitRule>()
   if (rules.isPending) return <p className="text-muted">Loading…</p>
   if (rules.error) return <Alert>{rules.error.message}</Alert>
   if (rules.data.length === 0) return <p className="text-muted">No rules yet. Add one to start splitting your salary.</p>
@@ -107,6 +110,9 @@ function RuleList() {
                       {rule.status === 'draft' ? 'Turn on' : 'Resume'}
                     </button>
                   )}
+                  <button type="button" className="ml-4 text-brand-500" onClick={() => setHistory(rule)}>
+                    History
+                  </button>
                   <button type="button" className="ml-4 text-brand-500" onClick={() => setEditing(rule)}>
                     Edit
                   </button>
@@ -126,6 +132,7 @@ function RuleList() {
         </table>
       </div>
       {editing && <RuleForm rule={editing} onClose={() => setEditing(undefined)} />}
+      {history && <History rule={history} onClose={() => setHistory(undefined)} />}
     </div>
   )
 }
@@ -228,6 +235,57 @@ function RuleForm({ rule, onClose }: { rule?: SplitRule; onClose: () => void }) 
           {rule ? 'Save changes' : 'Save rule'}
         </Button>
       </form>
+    </Modal>
+  )
+}
+
+const when = new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short' })
+
+/** What a rule did in each split it was part of. */
+function History({ rule, onClose }: { rule: SplitRule; onClose: () => void }) {
+  const history = useRuleHistory(rule.id)
+  return (
+    <Modal title={`History of ${rule.name}`} onClose={onClose} wide>
+      <div className="flex flex-col gap-4 p-6">
+        <h2 className="text-xl font-semibold">{rule.name}: past splits</h2>
+        {history.isPending && <p className="text-muted">Loading…</p>}
+        {history.error && <Alert>{history.error.message}</Alert>}
+        {history.data?.steps.length === 0 && <p className="text-muted">This rule hasn't been part of a split yet.</p>}
+        {!!history.data?.steps.length && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-muted">
+                <tr className="border-b border-line">
+                  <th className="py-2 font-normal">When</th>
+                  <th className="py-2 font-normal">Split</th>
+                  <th className="py-2 text-right font-normal">Requested</th>
+                  <th className="py-2 text-right font-normal">Amount</th>
+                  <th className="py-2 pl-4 font-normal">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.data.steps.map((step) => {
+                  const status = stepStatus(step.status)
+                  return (
+                    <tr key={step.run_id} className="border-b border-line last:border-0">
+                      <td className="py-2.5">{when.format(new Date(step.created_at))}</td>
+                      <td className="py-2.5">{step.trigger === 'salary' ? 'Salary split' : 'Run now'}</td>
+                      <td className="py-2.5 text-right">{naira(step.requested_kobo)}</td>
+                      <td className="py-2.5 text-right font-medium">{naira(step.amount_kobo)}</td>
+                      <td className="py-2.5 pl-4">
+                        <Badge tone={status.tone}>{status.words}</Badge>
+                        {step.available_kobo !== null && (
+                          <span className="block text-xs text-muted">{naira(step.available_kobo)} was left</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </Modal>
   )
 }

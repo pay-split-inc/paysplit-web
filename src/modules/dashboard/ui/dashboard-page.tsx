@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { label, useWallets } from '@/modules/destinations'
 import { AppPage } from '@/modules/identity'
+import { useInbox } from '@/modules/notifications'
 import { ExportButton, TransactionsTable } from '@/modules/ledger'
 import { SalaryCard, useSalaryAccount } from '@/modules/salary'
 import { RunNowButton, useRules, useRuns } from '@/modules/splitting'
@@ -80,13 +81,18 @@ export function DashboardPage() {
 
 /** The latest thing worth knowing, and where to see more. */
 function Notification() {
+  const inbox = useInbox()
   const kyc = useVerification()
   const account = useSalaryAccount()
   const runs = useRuns()
   const last = runs.data?.[0]
   let text: string
   let to: '/kyc' | '/transactions' | '/split-rules' | '/dashboard'
-  if (kyc.data && kyc.data.status !== 'approved') {
+  const latest = inbox.data?.notifications[0]
+  if (latest) {
+    text = `${latest.title}. ${latest.body}`
+    to = '/transactions'
+  } else if (kyc.data && kyc.data.status !== 'approved') {
     text = 'Welcome to PaySplit! Your next step is to verify your identity, so you can get your salary account.'
     to = '/kyc'
   } else if (account.data === null) {
@@ -205,21 +211,31 @@ function WalletTotal() {
   )
 }
 
-/** Splits run when a salary arrives, so there's no date to expect until one has. */
+const nextDate = new Intl.DateTimeFormat('en-NG', { month: 'short', day: 'numeric', year: 'numeric' })
+
+/** When the salary is next expected, from the pay day the user set, and whether there's money to split now. */
 function NextSplit() {
   const account = useSalaryAccount()
   const rules = useRules()
   const ready = (account.data?.balance_kobo ?? 0) > 0 && rules.data?.some((rule) => rule.status === 'active')
+  const next = account.data?.next_pay_date
   return (
     <div className="flex flex-col gap-5 rounded-2xl bg-gradient-to-b from-sky-50 to-white p-4">
-      <span className="text-sm">Expected Next Split Run</span>
-      <span className="text-3xl font-semibold tracking-tight">On salary</span>
+      <Link to="/settings" className="flex items-center justify-between text-sm">
+        Expected Next Split Run
+        <span aria-hidden="true">›</span>
+      </Link>
+      {next ? (
+        <span className="text-3xl font-semibold tracking-tight">{nextDate.format(new Date(`${next}T12:00:00`))}</span>
+      ) : (
+        <Link to="/settings" className="text-lg font-medium text-brand-500">
+          Set your pay day
+        </Link>
+      )}
       <span className="flex items-center justify-between gap-2 text-xs text-muted">
         Fund Status:
         {ready ? (
-          <span className="flex items-center gap-2">
-            <span className="rounded-full bg-green-50 px-2 py-0.5 text-green-700">Available</span>
-          </span>
+          <span className="rounded-full bg-green-50 px-2 py-0.5 text-green-700">Available</span>
         ) : (
           <span className="rounded-full bg-red-50 px-2 py-0.5 text-red-600">Unavailable</span>
         )}

@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
   type Transaction,
   type TransactionDetail,
   downloadStatement,
+  getCashFlow,
   getTransaction,
   listTransactions,
 } from '../infrastructure/transactions-api'
@@ -42,23 +44,64 @@ export function useDownloadStatement() {
   })
 }
 
-/** Money moved to wallets and to beneficiaries, month by month: the last `months`, oldest first. */
-export function monthlyFlows(transactions: Transaction[], months: number, now = new Date()) {
-  const buckets = Array.from({ length: months }, (_, index) => {
-    const month = new Date(now.getFullYear(), now.getMonth() - (months - 1 - index), 1)
-    return { month, wallets: 0, beneficiaries: 0, received: 0 }
-  })
-  for (const transaction of transactions) {
-    const at = new Date(transaction.created_at)
-    const bucket = buckets.find(
-      (b) => b.month.getFullYear() === at.getFullYear() && b.month.getMonth() === at.getMonth(),
-    )
-    if (!bucket) continue
-    if (transaction.kind === 'wallet_allocation') bucket.wallets += transaction.amount_kobo
-    if (transaction.kind === 'payout_started') bucket.beneficiaries += transaction.amount_kobo
-    if (transaction.kind === 'salary_received') bucket.received += transaction.amount_kobo
+export type Range = '30d' | '3m' | '6m' | '12m'
+
+export const ranges: [Range, string][] = [
+  ['30d', 'Last 30 days'],
+  ['3m', 'Last 3 months'],
+  ['6m', 'Last 6 months'],
+  ['12m', 'Last 12 months'],
+]
+
+/** `2026-12-01`, as the day is here. */
+function day(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+export interface Bucket {
+  label: string
+  received: number
+  wallets: number
+  beneficiaries: number
+}
+
+/** The days or months a range covers, oldest first, each still empty. */
+function emptyBuckets(range: Range, now: Date): { key: string; label: string }[] {
+  if (range === '30d') {
+    return Array.from({ length: 30 }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (29 - index))
+      return { key: day(date), label: new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short' }).format(date) }
+    })
   }
-  return buckets
+  const months = Number(range.replace('m', ''))
+  return Array.from({ length: months }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth() - (months - 1 - index), 1)
+    return {
+      key: day(date).slice(0, 7),
+      label: new Intl.DateTimeFormat('en-NG', { month: 'short', year: '2-digit' }).format(date),
+    }
+  })
+}
+
+/** Money in and out over a range: by day for 30 days, by month for longer. */
+export function useCashFlow(range: Range) {
+  // Read once, so every render agrees on what today is.
+  const [now] = useState(() => new Date())
+  const buckets = emptyBuckets(range, now)
+  const from = range === '30d' ? buckets[0].key : `${buckets[0].key}-01`
+  const to = day(now)
+  const flow = useQuery({ queryKey: ['cash-flow', from, to], queryFn: () => getCashFlow(from, to) })
+  const filled: Bucket[] = buckets.map(({ label }) => ({ label, received: 0, wallets: 0, beneficiaries: 0 }))
+  for (const entry of flow.data ?? []) {
+    const key = range === '30d' ? entry.date : entry.date.slice(0, 7)
+    const index = buckets.findIndex((bucket) => bucket.key === key)
+    if (index < 0) continue
+    filled[index].received += entry.received_kobo
+    filled[index].wallets += entry.to_wallets_kobo
+    filled[index].beneficiaries += entry.to_beneficiaries_kobo
+  }
+  return { buckets: filled, isPending: flow.isPending, error: flow.error }
 }
 
 export function useTransaction(id: string) {

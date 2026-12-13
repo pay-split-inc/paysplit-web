@@ -27,3 +27,8 @@ export function startTestPayment(amount_kobo: number): Promise<SalaryPayment> {
 export async function listPayments(): Promise<SalaryPayment[]> {
   return (await unwrap(api.GET('/v1/salary-payments'))).payments
 }
+
+/** `null` clears it. */
+export function setPayDay(day: number | null): Promise<SalaryAccount> {
+  return unwrap(api.PUT('/v1/salary-account/pay-day', { body: { day } }))
+}

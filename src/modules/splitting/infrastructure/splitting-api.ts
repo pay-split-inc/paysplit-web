@@ -9,6 +9,7 @@ export type SplitRun = components['schemas']['SplitRun']
 export type SplitStep = components['schemas']['SplitStep']
 export type SplitRunDetail = components['schemas']['SplitRunDetail']
 export type SplitPreview = components['schemas']['SplitPreview']
+export type RuleHistory = components['schemas']['RuleHistory']
 
 const one = (id: string) => ({ params: { path: { id } } })
 
@@ -50,4 +51,8 @@ export function previewRun(): Promise<SplitPreview> {
 
 export function runNow(expected_available_kobo: number): Promise<SplitRunDetail> {
   return unwrap(api.POST('/v1/split-runs', { body: { expected_available_kobo } }))
+}
+
+export function getRuleHistory(id: string): Promise<RuleHistory> {
+  return unwrap(api.GET('/v1/split-rules/{id}/history', one(id)))
 }

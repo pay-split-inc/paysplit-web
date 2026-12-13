@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { NotificationBell } from '@/modules/notifications'
 import { AppHeader } from '@/shared/ui/app-header'
 import { type Me, useLogOut } from '../application/session'
 import { SignedIn } from './signed-in'
@@ -22,6 +23,7 @@ export function AppPage({
         <div className="min-h-dvh bg-gray-50 text-ink">
           <AppHeader
             name={me.first_name}
+            bell={<NotificationBell />}
             onLogOut={() => logOut.mutate(undefined, { onSettled: () => navigate({ to: '/' }) })}
           />
           <main className="mx-auto flex max-w-[90rem] flex-col gap-5 px-6 py-6">
