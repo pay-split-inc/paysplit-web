@@ -581,6 +581,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a statement as CSV
+         * @description Every movement of your money between two dates, oldest first, as a CSV file to open
+         *     in a spreadsheet. Dates are days in Nigeria (West Africa Time), and both ends are
+         *     included. Leave out `from` to start at the beginning, and `to` to end today.
+         *
+         *     Columns: `date` (WAT), `type` (as `kind` in the transactions list), `description`,
+         *     `amount_ngn` (such as `2500.00`), `transaction_id`. A name that a spreadsheet could
+         *     run as a formula is prefixed with `'`.
+         */
+        get: operations["exportTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verification": {
         parameters: {
             query?: never;
@@ -2364,6 +2390,38 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportTransactions: {
+        parameters: {
+            query?: {
+                /** @description The first day, such as `2026-12-01`. */
+                from?: string;
+                /** @description The last day, such as `2026-12-31`. Not before `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement, as a file to save. */
+            200: {
+                headers: {
+                    /** @description `attachment; filename="paysplit-statement-<from>-to-<to>.csv"` */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["InvalidFields"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };
