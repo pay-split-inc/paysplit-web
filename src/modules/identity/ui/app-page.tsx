@@ -24,6 +24,7 @@ export function AppPage({
           <AppHeader
             name={me.first_name}
             bell={<NotificationBell />}
+            admin={me.role === 'admin'}
             onLogOut={() => logOut.mutate(undefined, { onSettled: () => navigate({ to: '/' }) })}
           />
           <main className="mx-auto flex max-w-[90rem] flex-col gap-5 px-6 py-6">

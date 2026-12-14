@@ -10,7 +10,18 @@ const pages = [
 ] as const
 
 /** The bar across the top of every page for someone logged in. `bell`: shown by the name. */
-export function AppHeader({ name, onLogOut, bell }: { name: string; onLogOut?: () => void; bell?: ReactNode }) {
+export function AppHeader({
+  name,
+  onLogOut,
+  bell,
+  admin = false,
+}: {
+  name: string
+  onLogOut?: () => void
+  bell?: ReactNode
+  /** Shows a link to the admin area. */
+  admin?: boolean
+}) {
   const [menu, setMenu] = useState(false)
   return (
     <header className="border-b border-line bg-white">
@@ -31,6 +42,11 @@ export function AppHeader({ name, onLogOut, bell }: { name: string; onLogOut?: (
           ))}
         </nav>
         <span className="flex items-center gap-2 sm:gap-3">
+          {admin && (
+            <Link to="/admin" className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white">
+              Admin
+            </Link>
+          )}
           {bell}
           <Link
             to="/settings"

@@ -8,6 +8,7 @@ import { Alert } from '@/shared/ui/alert'
 import { Button } from '@/shared/ui/button'
 import { Badge, Card, SelectField, type Tone } from '@/shared/ui/card'
 import { TextField } from '@/shared/ui/text-field'
+import { ActivityList } from './activity-list'
 
 export function SettingsPage() {
   return (
@@ -37,6 +38,17 @@ export function SettingsPage() {
           </Card>
           <Card title="Pay day">
             <PayDay />
+          </Card>
+          <Card
+            title="Security activity"
+            className="lg:col-span-2"
+            action={
+              <Link to="/activity" className="text-sm text-brand-500">
+                See all →
+              </Link>
+            }
+          >
+            <ActivityList limit={5} />
           </Card>
         </div>
       )}
