@@ -24,6 +24,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The platform at a glance
+         * @description Customers registered, verified (KYC approved) and not, and every salary confirmed
+         *     by the payment provider, in kobo.
+         */
+        get: operations["adminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find users
+         * @description Customers, newest first, at most 200. `search` matches part of an email or a name.
+         *     `eligible_for_pay_in` is true only with approved KYC and an open salary account.
+         */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The user's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Everything about one user
+         * @description Profile and status, KYC (ID number masked), salary account, salary payments,
+         *     wallets, beneficiaries (account numbers masked), split rules and split history,
+         *     exactly as the user sees them. Recorded in the audit trail as `admin_viewed_user`.
+         */
+        get: operations["adminGetUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{id}/test-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The user's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay a test salary into a user's account
+         * @description Sandbox only; elsewhere this is `404`. Only for a user with approved KYC and an open
+         *     salary account (`409 not_eligible` otherwise). Like the user's own test pay-in, it
+         *     answers at once with a `pending` payment; it counts only once the provider confirms
+         *     it, and is then split by the user's active rules. Recorded in the audit trail as
+         *     `admin_test_payment`.
+         */
+        post: operations["adminTestPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/split-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Any user's split, step by step */
+        get: operations["adminGetSplitRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/salary-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Salary payments across the platform
+         * @description The latest 200, newest first, optionally only one status.
+         */
+        get: operations["adminListSalaryPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The audit trail across all users
+         * @description The latest 200 security and admin events, newest first: who did what, to whose
+         *     account, from where. `event` keeps one kind; `email` matches part of the address
+         *     of the account it was about. Events about an address with no account show it masked.
+         */
+        get: operations["adminAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/sign-up": {
         parameters: {
             query?: never;
@@ -1036,6 +1192,11 @@ export interface components {
             country: string | null;
             /** @description International, such as +2348012345678. Null until filled in. */
             phone: string | null;
+            /**
+             * @description `admin` may use the `/v1/admin` endpoints. Nobody can change it through the API.
+             * @enum {string}
+             */
+            role: "user" | "admin";
         };
         ResendCode: {
             /** Format: email */
@@ -1367,13 +1528,86 @@ export interface components {
         AccountActivity: {
             events: {
                 /** @enum {string} */
-                event: "registration_started" | "verification_sent" | "email_verified" | "login_success" | "login_failure" | "lockout" | "session_created" | "session_revoked" | "logout" | "logout_all" | "refresh_reuse_detected" | "password_changed" | "password_reset_requested" | "password_reset_completed" | "user_status_changed";
+                event: "registration_started" | "verification_sent" | "email_verified" | "login_success" | "login_failure" | "lockout" | "session_created" | "session_revoked" | "logout" | "logout_all" | "refresh_reuse_detected" | "password_changed" | "password_reset_requested" | "password_reset_completed" | "user_status_changed" | "admin_viewed_user" | "admin_test_payment";
                 /** @enum {string} */
                 outcome: "success" | "failure" | "denied";
                 /** @description Why it failed or ended */
                 reason: string | null;
                 ip: string | null;
                 /** @description The browser or app */
+                user_agent: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        AdminOverview: {
+            users: number;
+            /** @description KYC approved. */
+            verified: number;
+            unverified: number;
+            /** @description Every salary confirmed by the provider. */
+            salary_received_kobo: number;
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            first_name: string;
+            last_name: string;
+            /** @enum {string} */
+            status: "pending" | "active" | "suspended";
+            /** @enum {string} */
+            kyc_status: "not_started" | "in_progress" | "action_required" | "approved" | "rejected";
+            has_salary_account: boolean;
+            /** @description KYC approved and a salary account open. */
+            eligible_for_pay_in: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminUsers: {
+            users: components["schemas"]["AdminUser"][];
+        };
+        AdminUserDetail: {
+            user: components["schemas"]["AdminUser"];
+            verification: components["schemas"]["Verification"];
+            salary_account: components["schemas"]["SalaryAccount"] | null;
+            salary_payments: components["schemas"]["SalaryPayment"][];
+            wallets: components["schemas"]["Wallet"][];
+            beneficiaries: components["schemas"]["Beneficiary"][];
+            split_rules: components["schemas"]["SplitRule"][];
+            split_runs: components["schemas"]["SplitRun"][];
+        };
+        PlatformSalaryPayments: {
+            salary_payments: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                user_id: string;
+                email: string;
+                /** @enum {string} */
+                status: "pending" | "received" | "failed";
+                requested_kobo: number;
+                amount_kobo: number | null;
+                /** @description What the provider kept; our cost. */
+                fee_kobo: number | null;
+                provider_reference: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        AdminAudit: {
+            events: {
+                event: string;
+                /** @enum {string} */
+                outcome: "success" | "failure" | "denied";
+                reason: string | null;
+                /** @enum {string} */
+                actor_type: "user" | "admin" | "system" | "anonymous";
+                /** @description The user or admin who did it. */
+                actor_email: string | null;
+                /** @description Whose account it was about; masked when there's no account. */
+                subject_email: string | null;
+                ip: string | null;
                 user_agent: string | null;
                 /** Format: date-time */
                 created_at: string;
@@ -1466,7 +1700,7 @@ export interface components {
                  * @description Stable. Clients switch on this.
                  * @enum {string}
                  */
-                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "nothing_to_split" | "no_active_rules" | "balance_changed" | "not_enough_money" | "request_reused" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
+                code: "not_found" | "method_not_allowed" | "payload_too_large" | "internal" | "db_unavailable" | "timed_out" | "invalid_body" | "unsupported_media_type" | "invalid_fields" | "rate_limited" | "incorrect_details" | "wallet_not_empty" | "has_rule" | "profile_incomplete" | "identity_first" | "verification_finished" | "kyc_required" | "salary_account_first" | "nothing_to_split" | "no_active_rules" | "balance_changed" | "not_enough_money" | "request_reused" | "admin_only" | "not_eligible" | "rule_not_active" | "limit_reached" | "locked" | "unauthenticated" | "email_not_verified" | "account_suspended" | "unavailable";
                 /** @description For people. The wording may change. */
                 message: string;
                 /** @description What's wrong with each field. Only with the code `invalid_fields`. */
@@ -1475,6 +1709,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Only administrators may use this. Code: `admin_only`. */
+        AdminOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Not logged in, or not any more. Code: `unauthenticated`. */
         Unauthenticated: {
             headers: {
@@ -1650,6 +1893,232 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    adminOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUsers"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminGetUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The user's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminTestPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The user's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "amount_kobo": 25000000
+                 *     }
+                 */
+                "application/json": components["schemas"]["TestSalaryPayment"];
+            };
+        };
+        responses: {
+            /** @description Asked for. It's `pending` until the provider confirms it. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalaryPayment"];
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            /** @description No such user, or test payments are switched off here. Code: `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user needs approved KYC and a salary account first. Code: `not_eligible`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminGetSplitRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminListSalaryPayments: {
+        parameters: {
+            query?: {
+                status?: "pending" | "received" | "failed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSalaryPayments"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    adminAudit: {
+        parameters: {
+            query?: {
+                event?: string;
+                email?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAudit"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AdminOnly"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["InvalidFields"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
         };
     };
     signUp: {
