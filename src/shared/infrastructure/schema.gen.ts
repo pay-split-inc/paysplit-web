@@ -101,6 +101,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a code to choose a new password
+         * @description Emails a 6-digit code if the address has an active account. Any earlier code stops
+         *     working. The answer is the same for every address, so nobody can use this to learn
+         *     who has an account.
+         *
+         *     One a minute per address, unless the server is set differently. Also counts towards
+         *     the limits on signing up.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose a new password with the emailed code
+         * @description Sets a new password, following the same rules as signing up. Every session is
+         *     ended, so anyone still signed in, on any device, must log in again with the new
+         *     password.
+         *
+         *     `incorrect_details` never says whether the code was wrong or the address has no
+         *     account. Wrong codes count towards the same lock as wrong passwords, and a code
+         *     works for only a few tries.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1275,6 +1326,18 @@ export interface components {
                 created_at: string;
             }[];
         };
+        ResetPassword: {
+            /** Format: email */
+            email: string;
+            /** @description The 6 digits from the email. */
+            code: string;
+            /**
+             * Format: password
+             * @description The new one. Same rules as signing up: at least 12 characters unless the server
+             *     is set differently, and not the email's name or a common password.
+             */
+            password: string;
+        };
         Contact: {
             /** @description Two letters, such as NG. */
             country: string;
@@ -1666,6 +1729,86 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["InvalidFields"];
             429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "ada@example.com"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ResendCode"];
+            };
+        };
+        responses: {
+            /** @description Accepted. If the address has an account, a code is on its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "check_email";
+                    };
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFields"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "ada@example.com",
+                 *       "code": "123456",
+                 *       "password": "a-new-long-password"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ResetPassword"];
+            };
+        };
+        responses: {
+            /** @description The password is changed. Log in with it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "password_reset";
+                    };
+                };
+            };
+            400: components["responses"]["InvalidBody"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["InvalidFieldsOrDetails"];
+            429: components["responses"]["RateLimitedOrLocked"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

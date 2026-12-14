@@ -18,6 +18,15 @@ export function resendCode(email: string) {
   return unwrap(api.POST('/v1/auth/resend-code', { body: { email } }))
 }
 
+/** Emails a code, if the address has an account. The answer is the same either way. */
+export function forgotPassword(email: string) {
+  return unwrap(api.POST('/v1/auth/forgot-password', { body: { email } }))
+}
+
+export function resetPassword(email: string, code: string, password: string) {
+  return unwrap(api.POST('/v1/auth/reset-password', { body: { email, code, password } }))
+}
+
 /** The browser also gets the refresh cookie, which scripts can't read. */
 export async function logIn(credentials: Credentials) {
   const bearer = await unwrap(api.POST('/v1/auth/login', { body: credentials }))

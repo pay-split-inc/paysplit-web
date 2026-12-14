@@ -49,6 +49,9 @@ export function LogInDialog() {
             placeholder="Enter your password"
             error={errors.password}
           />
+          <Link to="/forgot-password" className="-mt-2 self-end text-sm font-medium text-brand-500">
+            Forgot password?
+          </Link>
         </div>
         <footer className="flex flex-col gap-4 border-t border-line px-6 pt-6 pb-6">
           <Button type="submit" busy={logIn.isPending}>
