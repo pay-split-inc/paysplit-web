@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { adminRoutes } from '@/modules/admin'
 import { dashboardRoutes } from '@/modules/dashboard'
 import { destinationsRoutes } from '@/modules/destinations'
 import { identityRoutes } from '@/modules/identity'
@@ -23,6 +24,7 @@ export const routeTree = rootRoute.addChildren([
   ...splittingRoutes(rootRoute),
   ...ledgerRoutes(rootRoute),
   ...settingsRoutes(rootRoute),
+  ...adminRoutes(rootRoute),
   ...verificationRoutes(rootRoute),
   ...systemRoutes(rootRoute),
 ])

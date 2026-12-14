@@ -23,12 +23,21 @@ const words: Record<AccountEvent['event'], string> = {
   password_reset_requested: 'Password reset requested',
   password_reset_completed: 'Password reset',
   user_status_changed: 'Account status changed',
+  admin_viewed_user: 'An administrator viewed the account',
+  admin_test_payment: 'An administrator paid in a test salary',
 }
 
 /** What happened, in words. */
 export function describe(event: AccountEvent): string {
   return words[event.event]
 }
+
+/** An event's name in words, for any event type. */
+export function eventName(kind: string): string {
+  return (words as Record<string, string>)[kind] ?? kind.replaceAll('_', ' ')
+}
+
+export const eventKinds = Object.keys(words)
 
 /** Worth a second look: a failure, a lock, or a caught token. */
 export function isWarning(event: AccountEvent): boolean {
