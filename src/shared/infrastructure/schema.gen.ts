@@ -240,6 +240,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your account's security activity
+         * @description The latest 50 things that happened on your account, newest first, from the
+         *     append-only audit trail: sign-up, email verification, log-ins (and failed
+         *     attempts), lockouts, sessions starting and ending, password resets, and a stolen
+         *     refresh token being caught. Only your own; nothing here can be changed.
+         *
+         *     `ip` and `user_agent` are where the request came from, when known. Passwords,
+         *     codes and tokens are never recorded.
+         */
+        get: operations["getAccountActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/profile": {
         parameters: {
             query?: never;
@@ -1338,6 +1364,21 @@ export interface components {
              */
             password: string;
         };
+        AccountActivity: {
+            events: {
+                /** @enum {string} */
+                event: "registration_started" | "verification_sent" | "email_verified" | "login_success" | "login_failure" | "lockout" | "session_created" | "session_revoked" | "logout" | "logout_all" | "refresh_reuse_detected" | "password_changed" | "password_reset_requested" | "password_reset_completed" | "user_status_changed";
+                /** @enum {string} */
+                outcome: "success" | "failure" | "denied";
+                /** @description Why it failed or ended */
+                reason: string | null;
+                ip: string | null;
+                /** @description The browser or app */
+                user_agent: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
         Contact: {
             /** @description Two letters, such as NG. */
             country: string;
@@ -1925,6 +1966,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            413: components["responses"]["PayloadTooLarge"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAccountActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActivity"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
